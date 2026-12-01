@@ -10,7 +10,7 @@ urlencode() {
     c="${s:i:1}"
     case "$c" in
       [a-zA-Z0-9._~/-]) out+="$c" ;;
-      *) out+=$(printf '%%%02X' "'$c") ;;
+      *) printf -v c '%d' "'$c"; out+=$(printf '%%%02X' $(( c & 255 ))) ;;  # mask: bytes >127 come back negative
     esac
   done
   printf '%s' "$out"
