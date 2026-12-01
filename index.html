@@ -98,9 +98,8 @@
         url("img/road-small.jpg") center 40% / cover no-repeat;
     }
   }
-  /* Heading and count sit on the photo in both themes, so they're always white. */
-  h1, .count { color: #fff; text-shadow: 0 1px 12px rgba(0, 0, 0, .45); }
-  .count { font-weight: 500; opacity: .9; }
+  /* The heading sits on the photo in both themes, so it's always white. */
+  h1 { color: #fff; text-shadow: 0 1px 12px rgba(0, 0, 0, .45); }
 
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
@@ -110,7 +109,7 @@
   main {
     max-width: 720px;
     margin: 0 auto;
-    padding: 64px max(20px, env(safe-area-inset-right)) calc(200px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    padding: 32px max(20px, env(safe-area-inset-right)) calc(200px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   }
 
   /* ---------- header ---------- */
@@ -119,7 +118,6 @@
     margin: 0;
     font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em;
   }
-  .count { margin: 6px 0 0; font-size: 14px; }
 
   /* Theme switch (sun / moon) */
   .theme-toggle {
@@ -375,27 +373,96 @@
   /* Sections are spaced with gap, so a hidden section never leaves an empty margin behind. */
   .columns { display: flex; flex-direction: column; gap: 26px; }
   .block[hidden] { display: none; }
-  /* Laptops and up: every card side by side, shortest on the left (--o and --n are set by render()). */
-  @media (min-width: 1280px) {
-    main:has(.columns.multi) { max-width: 1320px; }
+  /* Tablets and up: Music radio is a full-width grid of tiles on top; the other cards sit side by
+     side underneath it, shortest on the left (--o and --n are set by render()). Phones keep
+     everything stacked in natural order. */
+  @media (min-width: 760px) {
+    main:has(#radioCol:not([hidden])), main:has(.columns.multi) { max-width: 1040px; }
     .columns.multi {
       display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr));
-      gap: 24px; align-items: start;
+      gap: 26px 20px; align-items: start;
     }
     .columns.multi .block { order: var(--o, 0); }
+    .columns.multi #radioCol { grid-column: 1 / -1; order: -1; }
   }
-  /* Tablets: two columns. With three cards, the longest takes the left column and the other two
-     stack on the right (shorter first); the 1fr second row soaks up any height difference so the
-     right-hand cards sit snugly together. Phones keep everything stacked in natural order. */
-  @media (min-width: 760px) and (max-width: 1279px) {
-    main:has(.columns.multi) { max-width: 1040px; }
-    .columns.multi {
-      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr;
-      gap: 24px 20px; align-items: start;
-    }
-    .columns.multi .block { order: var(--o, 0); }
-    .columns.multi.three .block.longest { grid-column: 1; grid-row: 1 / span 2; }
-    .columns.multi.three .block:not(.longest) { grid-column: 2; }
+  @media (min-width: 1280px) {
+    main:has(#radioCol:not([hidden])), main:has(.columns.multi) { max-width: 1320px; }
+    .columns.multi { gap: 28px 24px; }
+  }
+
+  /* ---------- Music radio: a grid of station tiles ---------- */
+  #radio {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 150px)); justify-content: center; gap: 10px;
+    background: none; border: 0; border-radius: 0; overflow: visible;
+  }
+  #radio li::before { content: none; }
+  /* Each city has six stations, so smaller screens use a column count that divides six:
+     tablets show each city on one row of six, phones and narrow tablets on two rows of three.
+     Columns stretch to the full width there, so no space is wasted at the sides. */
+  @media (min-width: 760px) and (max-width: 999px) {
+    #radio { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  }
+  @media (max-width: 759px) {
+    #radio { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  /* Narrow tablets / large phones sideways: the three tiles get wide, so keep their covers short. */
+  @media (min-width: 601px) and (max-width: 759px) {
+    #radio li .pbtn { aspect-ratio: 3 / 1; }
+  }
+  /* Each city starts on a fresh row, so Boston and New York tiles never share one. */
+  #radio li.city-break { grid-column-start: 1; }
+  #radio .row {
+    position: relative; height: 100%;
+    display: flex; flex-direction: column; align-items: stretch; gap: 7px;
+    min-height: 0; padding: 7px 7px 9px;
+    background: var(--panel); border: 1px solid var(--hair); border-radius: 12px;
+    transition: background-color .15s, border-color .15s, transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .2s;
+  }
+  #radio .pbtn {
+    width: 100%; height: auto; aspect-ratio: 2 / 1; border-radius: 7px;
+    font-size: 19px; letter-spacing: 0;
+  }
+  #radio .pbtn.long { font-size: 18px; }
+  #radio .pbtn .icon { width: 18px; height: 18px; }
+  /* City under the frequency; only the tiles have room for it. */
+  .pbtn .city { display: none; }
+  #radio .pbtn .ini { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
+  #radio .pbtn .city {
+    display: block; margin-top: 3px; font-size: 8.5px; font-weight: 600;
+    letter-spacing: .1em; text-transform: uppercase; opacity: .85;
+  }
+  #radio .eq { height: 20px; gap: 3px; }
+  #radio .eq i { width: 4px; }
+  #radio .info { gap: 4px; padding: 0 3px; }
+  #radio .row .name { font-size: 13.5px; -webkit-line-clamp: 1; line-clamp: 1; }
+  #radio .row .sub { font-size: 11.5px; margin-top: -2px; }
+  /* The LIVE tag rides on the cover's top-left corner as a small chip. */
+  #radio .dur { position: absolute; top: 12px; left: 12px; z-index: 2; }
+  #radio .live-tag {
+    padding: 2px 6px 2px 5px; border-radius: 999px; font-size: 9px;
+    background: rgba(0, 0, 0, .55); color: #fff;
+  }
+  #radio .row.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  #radio .row.active .pbtn { box-shadow: none; }
+  #radio .row:focus-visible { border-radius: 12px; }
+  @media (hover: hover) and (pointer: fine) {
+    #radio .row:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0, 0, 0, .14); }
+    #radio .row.active:hover { box-shadow: 0 0 0 1px var(--accent), 0 8px 22px rgba(0, 0, 0, .14); }
+    #radio .row .pbtn:hover { transform: none; }
+  }
+  @media (max-width: 600px) {
+    #radio { gap: 6px; }
+    #radio .row { padding: 5px 5px 7px; gap: 5px; border-radius: 10px; }
+    #radio .pbtn { border-radius: 6px; font-size: 17px; }
+    #radio .pbtn.long { font-size: 15.5px; }
+    #radio .pbtn .city { font-size: 7.5px; letter-spacing: .06em; margin-top: 2px; }
+    #radio .info { gap: 3px; padding: 0 2px; }
+    #radio .row .name { font-size: 12.5px; }
+    #radio .row .sub { font-size: 10.5px; }
+    #radio .dur { top: 8px; left: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #radio .row:hover { transform: none; }
   }
   .row .sub { font-size: 13px; color: var(--muted); line-height: 1.3; margin-top: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Song currently on air, shown in place of the station's description. */
@@ -542,7 +609,7 @@
 
   /* ---------- phones ---------- */
   @media (max-width: 600px) {
-    main { padding-top: max(36px, env(safe-area-inset-top)); padding-bottom: calc(250px + env(safe-area-inset-bottom)); }
+    main { padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: calc(250px + env(safe-area-inset-bottom)); }
     h1 { font-size: 30px; }
     .row { gap: 14px; padding-left: 12px; padding-right: 14px; }
     li + li::before { left: 70px; }
@@ -576,7 +643,7 @@
 
   /* ---------- tablets ---------- */
   @media (min-width: 700px) and (max-width: 1100px) {
-    main { padding-top: 80px; }
+    main { padding-top: 40px; }
   }
 
   /* ---------- phones held sideways ---------- */
@@ -611,7 +678,6 @@
   <header>
     <div>
       <h1>Audio Cafe</h1>
-      <p class="count" id="meta"></p>
     </div>
     <button class="theme-toggle" id="themeToggle" role="switch" aria-checked="false" aria-label="Dark mode">
       <span class="knob" id="themeIcon" aria-hidden="true">☀️</span>
@@ -626,6 +692,7 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
+
 
   <div class="columns" id="columns">
     <section class="block" id="radioCol" aria-labelledby="radioLabel">
@@ -771,7 +838,6 @@
     return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
   };
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const plural = (n) => `${n} ${n === 1 ? 'recording' : 'recordings'}`;
   const TICK = '<svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const left = (s) => {
     const m = Math.ceil(s / 60);
@@ -871,15 +937,15 @@
   function render() {
     q.parentElement.classList.toggle('has-text', q.value.length > 0);
     const term = q.value.trim().toLowerCase();
-    const match = (t) => !term || `${t.name} ${t.sub || ''}`.toLowerCase().includes(term);
+    const match = (t) => !term || `${t.name} ${t.sub || ''} ${t.city || ''}`.toLowerCase().includes(term);
     visible = tracks.filter(match);
     const liveShown = stations.filter(match);
     const musicShown = liveShown.filter((t) => t.kind !== 'news');
     const newsShown = liveShown.filter((t) => t.kind === 'news');
-    const rowHtml = (t) => `
-      <li><button class="row" data-id="${t.id}" aria-label="Play ${esc(t.name)}">
+    const rowHtml = (t, i, arr) => `
+      <li${arr && i > 0 && t.city !== arr[i - 1].city ? ' class="city-break"' : ''}><button class="row" data-id="${t.id}" aria-label="Play ${esc(t.name)}">
         <span class="cover pbtn${coverOf(t).long ? ' long' : ''}" style="${coverStyle(t)}">
-          <span class="ini" aria-hidden="true">${esc(coverOf(t).ini)}</span>
+          <span class="ini" aria-hidden="true">${esc(coverOf(t).ini)}${t.city ? `<small class="city">${esc(t.city)}</small>` : ''}</span>
           <span class="scrim">
             <svg class="icon" viewBox="0 0 24 24" fill="currentColor"></svg>
             <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -893,8 +959,8 @@
         <span class="dur tnum"></span>
       </button></li>`;
     radio.innerHTML = musicShown.map(rowHtml).join('');
-    news.innerHTML = newsShown.map(rowHtml).join('');
-    list.innerHTML = visible.map(rowHtml).join('');
+    news.innerHTML = newsShown.map((t) => rowHtml(t)).join('');
+    list.innerHTML = visible.map((t) => rowHtml(t)).join('');
     [...liveShown, ...visible].forEach(paintRow);
     // Each section hides when it has nothing to show; side by side only when both have rows.
     // Cards with nothing to show hide. The rest sit side by side on wide screens, ordered by
@@ -905,13 +971,12 @@
       { id: 'listCol', shown: visible.length, total: tracks.length },
     ];
     cards.forEach((c) => { $(c.id).hidden = !c.shown; });
-    const open = cards.filter((c) => c.shown).sort((a, b) => a.total - b.total);
-    cards.forEach((c) => $(c.id).classList.remove('longest'));
-    open.forEach((c, i) => $(c.id).style.setProperty('--o', i));
-    if (open.length) $(open[open.length - 1].id).classList.add('longest');
-    $('columns').style.setProperty('--n', open.length);
+    // Music radio spans the full width on top (CSS); the remaining cards share the row below.
+    const open = cards.filter((c) => c.shown);
+    const below = open.filter((c) => c.id !== 'radioCol').sort((a, b) => a.total - b.total);
+    below.forEach((c, i) => $(c.id).style.setProperty('--o', i));
+    $('columns').style.setProperty('--n', Math.max(1, below.length));
     $('columns').classList.toggle('multi', open.length > 1);
-    $('columns').classList.toggle('three', open.length === 3);
 
     const empty = $('empty');
     if (!tracks.length && !stations.length) {
@@ -920,11 +985,6 @@
       empty.textContent = `Nothing matches “${q.value.trim()}”.`;
     }
     empty.classList.toggle('show', visible.length === 0 && liveShown.length === 0);
-    const total = [
-      stations.length && `${stations.length} ${stations.length === 1 ? 'station' : 'stations'}`,
-      tracks.length && plural(tracks.length),
-    ].filter(Boolean).join(' · ');
-    $('meta').textContent = term ? `${visible.length + liveShown.length} of ${tracks.length + stations.length} shown` : total;
     paintState();
   }
 
