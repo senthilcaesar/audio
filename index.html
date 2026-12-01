@@ -1,0 +1,716 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" id="themeColor" content="#f4f4f3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Audio Cafe</title>
+<meta name="color-scheme" content="light dark">
+<script>
+  // Apply the saved theme before first paint so the page never flashes the wrong colours.
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('audiolib:theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+    document.getElementById('themeColor').content = t === 'dark' ? '#808080' : '#f4f4f3';
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* ------------------------------------------------------------------
+     Design system
+     Neutral grey page, white panels, one accent: olive-sage green.
+     Contrast (WCAG): ink 17.2:1, muted 5.4:1, accent 5.9:1 on panel.
+     ------------------------------------------------------------------ */
+  :root {
+    --font: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+    --bg: #f4f4f3;
+    --panel: #ffffff;
+    --hover: #f7f7f6;
+    --row-hover: #fff4e8;  /* subtle orange for track rows; muted text stays 5.0:1 */
+    --ink: #1b1b1a;
+    --muted: #6a6a67;
+    --hair: #e3e3e0;
+    --track: #dedeDA;
+    --accent: #5a6a45;
+    --accent-soft: rgba(90, 106, 69, 0.12);
+    --on-accent: #ffffff;
+    --float-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 32px rgba(0, 0, 0, 0.08);
+
+    --r-field: 10px;   /* inputs */
+    --r-panel: 14px;   /* grouped list */
+    --r-float: 18px;   /* floating player */
+  }
+  /* Dark: Windows 95 grey. Page is Win95's shadow grey #808080; panels a deeper grey.
+     On panel: ink 6.4:1, muted 5.0:1, accent 4.8:1 (pale sage). Title on page: 3.95:1 (large text). */
+  :root[data-theme="dark"] {
+    --bg: #808080;
+    --panel: #5f5f5f;
+    --hover: #696969;
+    --row-hover: #6e5f52;  /* subtle orange-brown; muted text stays 4.8:1 */
+    --ink: #ffffff;
+    --muted: #e4e4e4;
+    --hair: #4d4d4d;
+    --track: #4d4d4d;
+    --accent: #dbe3c4;
+    --accent-soft: rgba(219, 227, 196, 0.16);
+    --on-accent: #2b3320;
+    --float-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 36px rgba(0, 0, 0, 0.35);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 15px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    font-feature-settings: "tnum" 0;
+    transition: background-color .3s ease, color .3s ease;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+  svg { display: block; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 64px max(20px, env(safe-area-inset-right)) calc(200px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  }
+
+  /* ---------- header ---------- */
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  h1 {
+    margin: 0;
+    font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em;
+  }
+  .count { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+  /* On the Win95 grey page, white is the most readable option for the small count line. */
+  :root[data-theme="dark"] .count { color: var(--ink); font-weight: 500; }
+
+  /* Theme switch (sun / moon) */
+  .theme-toggle {
+    position: relative; flex: none; margin-bottom: 4px;
+    width: 60px; height: 32px; border-radius: 999px;
+    background: var(--panel); border: 1px solid var(--hair);
+    transition: background-color .3s ease, border-color .3s ease;
+  }
+  .theme-toggle .knob {
+    position: absolute; top: 3px; left: 3px;
+    width: 24px; height: 24px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: 14px; line-height: 1;
+    background: var(--hover);
+    transition: transform .3s cubic-bezier(.2, .8, .2, 1), background-color .3s ease;
+  }
+  :root[data-theme="dark"] .theme-toggle .knob { transform: translateX(28px); }
+
+  /* ---------- search ---------- */
+  .search { position: relative; margin-bottom: 16px; }
+  .search > svg {
+    position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+    width: 17px; height: 17px; color: var(--muted); pointer-events: none;
+  }
+  .search input {
+    width: 100%; height: 46px;
+    padding: 0 48px 0 42px;
+    border-radius: var(--r-field);
+    border: 1px solid var(--hair);
+    background: var(--panel);
+    color: var(--ink);
+    font: inherit; font-size: 16px; /* 16px stops iOS zooming on focus */
+    outline: none;
+    -webkit-appearance: none; appearance: none;
+    transition: border-color .15s, box-shadow .15s, background-color .3s;
+  }
+  .search input::placeholder { color: var(--muted); }
+  .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+  .search kbd {
+    position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+    min-width: 22px; height: 22px; display: grid; place-items: center;
+    font: 500 12px var(--font); color: var(--muted);
+    border: 1px solid var(--hair); border-radius: 6px;
+  }
+  .search .clear {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    width: 30px; height: 30px; border-radius: 50%;
+    display: none; place-items: center;
+    color: var(--muted);
+    transition: color .15s, background-color .15s;
+  }
+  .search .clear:active { color: var(--ink); background: var(--hover); }
+  .search.has-text .clear { display: grid; }
+  .search.has-text kbd { display: none; }
+
+  /* ---------- track list: one grouped panel ---------- */
+  ol {
+    list-style: none; margin: 0; padding: 0;
+    background: var(--panel);
+    border: 1px solid var(--hair);
+    border-radius: var(--r-panel);
+    overflow: hidden;
+    transition: background-color .3s, border-color .3s;
+  }
+  ol:empty { display: none; }
+  li { position: relative; }
+  /* Inset divider that starts after the play button, as in native lists. */
+  li + li::before {
+    content: ""; position: absolute; top: 0; right: 0; left: 70px;
+    border-top: 1px solid var(--hair);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+    width: 100%; min-height: 64px;
+    padding: 12px 18px 12px 16px;
+    text-align: left;
+    transition: background-color .15s;
+  }
+  .row:active { background: var(--row-hover); }
+  .row .name {
+    font-weight: 500; line-height: 1.3;
+    /* Up to two lines, then an ellipsis, so long titles stay readable on phones. */
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+    overflow: hidden; overflow-wrap: anywhere;
+  }
+  .row .dur { color: var(--muted); font-size: 14px; }
+  .row.active .name { color: var(--accent); font-weight: 600; }
+
+  /* Play button in each row */
+  .pbtn {
+    width: 38px; height: 38px; border-radius: 50%;
+    display: grid; place-items: center;
+    color: var(--ink);
+    border: 1px solid var(--hair);
+    transition: background-color .2s ease, color .2s ease, border-color .2s ease, transform .25s cubic-bezier(.2, .8, .2, 1);
+  }
+  .pbtn .icon { width: 14px; height: 14px; }
+  .pbtn .icon.is-play { transform: translateX(1px); } /* optical centring of the triangle */
+  .row.active .pbtn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+  .eq { display: none; gap: 2px; align-items: flex-end; height: 13px; }
+  .eq i { width: 3px; border-radius: 1px; background: currentColor; height: 30%; animation: eq 1s ease-in-out infinite; }
+  .eq i:nth-child(2) { animation-delay: -.4s; }
+  .eq i:nth-child(3) { animation-delay: -.7s; }
+  .row.playing .eq { display: flex; }
+  .row.playing .pbtn .icon { display: none; }
+  @keyframes eq { 0%, 100% { height: 25%; } 50% { height: 100%; } }
+
+  .empty {
+    display: none; padding: 40px 16px; text-align: center; color: var(--muted);
+    background: var(--panel); border: 1px solid var(--hair); border-radius: var(--r-panel);
+  }
+  .empty.show { display: block; }
+
+  /* ---------- player ---------- */
+  .player {
+    position: fixed; left: 50%;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    transform: translate(-50%, calc(100% + 40px));
+    width: min(720px, calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    padding: 14px 18px 12px;
+    background: var(--panel);
+    border: 1px solid var(--hair);
+    border-radius: var(--r-float);
+    box-shadow: var(--float-shadow);
+    visibility: hidden;
+    transition: transform .45s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .45s, background-color .3s, border-color .3s;
+  }
+  .player.show { transform: translate(-50%, 0); visibility: visible; transition: transform .45s cubic-bezier(.2, .8, .2, 1), background-color .3s, border-color .3s; }
+  .top { display: flex; align-items: center; gap: 12px; }
+  .now { flex: 1; min-width: 0; }
+  .now strong { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .now small { display: block; margin-top: 1px; font-size: 13px; color: var(--muted); }
+  .controls { display: flex; align-items: center; gap: 4px; }
+  .ctl {
+    width: 38px; height: 38px; border-radius: 50%;
+    display: grid; place-items: center;
+    color: var(--muted);
+    transition: color .15s, background-color .15s;
+  }
+  .ctl:active { color: var(--ink); background: var(--hover); }
+  .ctl text { font-family: var(--font); }
+  .play {
+    position: relative;
+    width: 46px; height: 46px; border-radius: 50%; margin: 0 4px;
+    display: grid; place-items: center;
+    background: var(--accent); color: var(--on-accent);
+    transition: transform .25s cubic-bezier(.2, .8, .2, 1), background-color .3s, box-shadow .25s ease;
+  }
+  /* Ring that ripples outward from the button on hover. */
+  .play::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    border: 2px solid var(--accent);
+    opacity: 0; pointer-events: none;
+  }
+  @keyframes play-ripple {
+    0%   { transform: scale(1);    opacity: .6; }
+    100% { transform: scale(1.55); opacity: 0; }
+  }
+  .play:active { transform: scale(.95); }
+  .play svg.is-play { transform: translateX(1px); }
+  .ctl.close { width: 34px; height: 34px; }
+  .controls .divider { width: 1px; height: 22px; background: var(--hair); margin: 0 6px; }
+
+  .seek { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .seek span { min-width: 40px; font-variant-numeric: tabular-nums; }
+  .seek span:last-child { text-align: right; }
+  .range { position: relative; flex: 1; }
+  input[type=range] {
+    --p: 0%;
+    -webkit-appearance: none; appearance: none;
+    display: block; width: 100%; height: 20px; margin: 0;
+    background: transparent; cursor: pointer;
+    touch-action: none; /* dragging the seek bar must not scroll the page */
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, var(--accent) var(--p), var(--track) var(--p));
+  }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
+  input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%;
+    background: var(--accent); border: 0;
+    box-shadow: 0 0 0 3px var(--panel);
+    transition: transform .15s;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 12px; height: 12px; border-radius: 50%; border: 0;
+    background: var(--accent); box-shadow: 0 0 0 3px var(--panel);
+  }
+  input[type=range]:active::-webkit-slider-thumb { transform: scale(1.25); }
+  .tip {
+    position: absolute; bottom: 24px; transform: translateX(-50%);
+    padding: 3px 7px; border-radius: 6px; font-size: 12px; font-variant-numeric: tabular-nums;
+    background: var(--ink); color: var(--panel); pointer-events: none;
+    opacity: 0; transition: opacity .15s; white-space: nowrap;
+  }
+
+  /* ---------- mouse / trackpad only ---------- */
+  @media (hover: hover) and (pointer: fine) {
+    .row:hover { background: var(--row-hover); }
+    /* Hovering the row: the play button picks up the accent. */
+    .row:hover .pbtn { border-color: transparent; background: var(--accent-soft); color: var(--accent); }
+    /* Hovering the button itself: solid accent, slightly larger. */
+    .row .pbtn:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); transform: scale(1.08); }
+    .row .pbtn:hover:active { transform: scale(.96); }
+    .row.active:hover .pbtn { background: var(--accent); color: var(--on-accent); }
+    /* On the playing row, hover swaps the level bars for a pause icon. */
+    .row.playing:hover .eq { display: none; }
+    .row.playing:hover .pbtn .icon { display: block; }
+    .ctl:hover { color: var(--ink); background: var(--hover); }
+    /* Player play button: grows a little, glows, and sends out a ripple ring. */
+    .play:hover {
+      background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+      transform: scale(1.07);
+      box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 40%, transparent);
+    }
+    .play:hover::after { animation: play-ripple 1.5s cubic-bezier(.2, .8, .2, 1) infinite; }
+    .play:hover:active { transform: scale(.97); }
+    .search .clear:hover { color: var(--ink); background: var(--hover); }
+    .theme-toggle:hover { border-color: color-mix(in srgb, var(--hair) 50%, var(--muted)); }
+    .range:hover .tip { opacity: 1; }
+    .range:hover input::-webkit-slider-thumb { transform: scale(1.25); }
+  }
+  .row:focus-visible { outline-offset: -2px; border-radius: var(--r-panel); }
+  .row:focus-visible .pbtn { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .row.active:focus-visible .pbtn { background: var(--accent); color: var(--on-accent); }
+
+  /* ---------- touch screens ---------- */
+  @media (pointer: coarse) {
+    .search kbd { display: none; }
+    .search .clear { width: 40px; height: 40px; right: 3px; }
+    .ctl, .ctl.close { width: 44px; height: 44px; }
+    .pbtn { width: 40px; height: 40px; }
+    .theme-toggle { width: 64px; height: 36px; }
+    .theme-toggle .knob { width: 28px; height: 28px; font-size: 16px; }
+    :root[data-theme="dark"] .theme-toggle .knob { transform: translateX(28px); }
+    input[type=range] { height: 32px; }
+    input[type=range]::-webkit-slider-thumb { width: 14px; height: 14px; margin-top: -5px; }
+    .tip { display: none; }
+  }
+
+  /* ---------- phones ---------- */
+  @media (max-width: 600px) {
+    main { padding-top: max(36px, env(safe-area-inset-top)); padding-bottom: calc(250px + env(safe-area-inset-bottom)); }
+    h1 { font-size: 30px; }
+    .row { gap: 14px; padding-left: 12px; padding-right: 14px; }
+    li + li::before { left: 66px; }
+    /* Player stacks: title + close, seek bar, then a full row of controls. */
+    .player {
+      display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; row-gap: 8px;
+      padding: 14px 12px 10px;
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      width: calc(100% - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    }
+    .top, .controls { display: contents; }
+    .now { order: 0; flex: 1 1 0; padding-left: 8px; }
+    .now strong { font-size: 16px; }
+    .ctl.close { order: 1; }
+    .controls .divider { display: none; }
+    .seek { order: 2; flex: 1 1 100%; margin-top: 0; padding: 0 8px; gap: 10px; }
+    .seek span { min-width: 36px; }
+    .ctl.skip, #prev, #next, .play { order: 3; }
+    #back { margin-left: auto; }
+    #fwd { margin-right: auto; }
+    .play { width: 56px; height: 56px; margin: 0 10px; }
+    .play svg { width: 22px; height: 22px; }
+  }
+
+  /* ---------- tablets ---------- */
+  @media (min-width: 700px) and (max-width: 1100px) {
+    main { padding-top: 80px; }
+  }
+
+  /* ---------- phones held sideways ---------- */
+  @media (max-height: 500px) and (orientation: landscape) {
+    main { padding-top: 24px; padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
+    h1 { font-size: 26px; }
+    header { margin-bottom: 14px; }
+    .player { padding: 8px 16px 6px; bottom: calc(8px + env(safe-area-inset-bottom)); }
+    .now small { display: none; }
+    .play { width: 44px; height: 44px; }
+    .seek { margin-top: 2px; }
+    input[type=range] { height: 28px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .eq i { animation: none; height: 70%; }
+    *, *::before, *::after { transition-duration: 0s !important; }
+    .row .pbtn:hover, .play:hover { transform: none; }
+    .play:hover::after { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Audio Cafe</h1>
+      <p class="count" id="meta"></p>
+    </div>
+    <button class="theme-toggle" id="themeToggle" role="switch" aria-checked="false" aria-label="Dark mode">
+      <span class="knob" id="themeIcon" aria-hidden="true">☀️</span>
+    </button>
+  </header>
+
+  <div class="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Search recordings" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search recordings by name">
+    <kbd title="Press / to search">/</kbd>
+    <button class="clear" id="clear" type="button" aria-label="Clear search" title="Clear search (Esc)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+
+  <ol id="list"></ol>
+  <div class="empty" id="empty"></div>
+</main>
+
+<section class="player" id="player" aria-label="Player">
+  <div class="top">
+    <div class="now"><strong id="title">—</strong><small id="state">Paused</small></div>
+    <div class="controls">
+      <button class="ctl skip" id="back" aria-label="Back 10 seconds" title="Back 10 seconds (←)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12" y="15.6" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-weight="700">10</text></svg>
+      </button>
+      <button class="ctl" id="prev" aria-label="Previous recording" title="Previous">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+      </button>
+      <button class="play" id="toggle" aria-label="Play">
+        <svg id="toggleIcon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"></svg>
+      </button>
+      <button class="ctl" id="next" aria-label="Next recording" title="Next">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+      </button>
+      <button class="ctl skip" id="fwd" aria-label="Forward 10 seconds" title="Forward 10 seconds (→)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="12" y="15.6" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-weight="700">10</text></svg>
+      </button>
+      <span class="divider" aria-hidden="true"></span>
+      <button class="ctl close" id="close" aria-label="Close player" title="Close player (Esc)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="seek">
+    <span id="cur">0:00</span>
+    <div class="range" id="rangeWrap">
+      <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Playback position">
+      <div class="tip" id="tip">0:00</div>
+    </div>
+    <span id="dur">0:00</span>
+  </div>
+</section>
+
+<audio id="audio" preload="metadata"></audio>
+
+<script src="tracks.js"></script>
+<script>
+(() => {
+  const PLAY = '<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/>';
+  const PAUSE = '<rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/>';
+
+  const tracks = (window.TRACKS || []).map((t, i) => ({ ...t, id: i }));
+  const $ = (id) => document.getElementById(id);
+  const audio = $('audio'), list = $('list'), q = $('q'), seek = $('seek');
+
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+  const durCache = store.get('audiolib:durations') || {};
+
+  let current = null;      // track object
+  let visible = tracks;    // filtered list
+  let seeking = false;
+
+  const fmt = (s) => {
+    if (!isFinite(s) || s < 0) return '0:00';
+    s = Math.floor(s);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+  };
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const plural = (n) => `${n} ${n === 1 ? 'recording' : 'recordings'}`;
+
+  // ---------- list ----------
+  function render() {
+    q.parentElement.classList.toggle('has-text', q.value.length > 0);
+    const term = q.value.trim().toLowerCase();
+    visible = term ? tracks.filter((t) => t.name.toLowerCase().includes(term)) : tracks;
+    list.innerHTML = visible.map((t) => `
+      <li><button class="row" data-id="${t.id}" aria-label="Play ${esc(t.name)}">
+        <span class="pbtn">
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"></svg>
+          <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+        </span>
+        <span class="name">${esc(t.name)}</span>
+        <span class="dur tnum" data-dur="${t.id}">${durCache[t.src] ? fmt(durCache[t.src]) : ''}</span>
+      </button></li>`).join('');
+
+    const empty = $('empty');
+    if (!tracks.length) {
+      empty.textContent = 'No recordings yet. Put audio files in the mp3 folder, run ./build.sh, then reload this page.';
+    } else if (!visible.length) {
+      empty.textContent = `No recordings match “${q.value.trim()}”.`;
+    }
+    empty.classList.toggle('show', visible.length === 0);
+    $('meta').textContent = term ? `${visible.length} of ${plural(tracks.length)}` : plural(tracks.length);
+    paintState();
+  }
+
+  function paintState() {
+    const playing = !audio.paused;
+    list.querySelectorAll('.row').forEach((row) => {
+      const isCur = current && +row.dataset.id === current.id;
+      const showPause = isCur && playing;
+      row.classList.toggle('active', !!isCur);
+      row.classList.toggle('playing', !!showPause);
+      const icon = row.querySelector('.icon');
+      icon.innerHTML = showPause ? PAUSE : PLAY;
+      icon.classList.toggle('is-play', !showPause);
+      row.setAttribute('aria-label', `${showPause ? 'Pause' : 'Play'} ${row.querySelector('.name').textContent}`);
+    });
+    $('toggleIcon').innerHTML = playing ? PAUSE : PLAY;
+    $('toggleIcon').classList.toggle('is-play', !playing);
+    $('toggle').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    $('state').textContent = playing ? 'Playing' : 'Paused';
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+  }
+
+  // Load durations one at a time so a large library doesn't open dozens of files at once.
+  (async function loadDurations() {
+    for (const t of tracks) {
+      if (durCache[t.src]) continue;
+      const d = await new Promise((res) => {
+        const a = new Audio();
+        a.preload = 'metadata';
+        a.onloadedmetadata = () => res(a.duration);
+        a.onerror = () => res(null);
+        a.src = t.src;
+      });
+      if (d && isFinite(d)) {
+        durCache[t.src] = d;
+        store.set('audiolib:durations', durCache);
+        const el = list.querySelector(`[data-dur="${t.id}"]`);
+        if (el) el.textContent = fmt(d);
+      }
+    }
+  })();
+
+  // ---------- playback ----------
+  function load(t, { autoplay = true, at = 0 } = {}) {
+    current = t;
+    audio.src = t.src;
+    $('title').textContent = t.name;
+    document.title = `${t.name} – Audio Cafe`;
+    $('player').classList.add('show');
+    audio.addEventListener('loadedmetadata', () => {
+      if (at) audio.currentTime = at;
+      if (autoplay) audio.play();
+    }, { once: true });
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: t.name, artist: 'Audio Cafe' });
+    }
+    store.set('audiolib:last', { src: t.src, at });
+    paintState();
+  }
+
+  function toggle() {
+    if (!current) { if (visible[0]) load(visible[0]); return; }
+    audio.paused ? audio.play() : audio.pause();
+  }
+
+  function step(dir) {
+    if (!current) return;
+    const pool = visible.length ? visible : tracks;
+    const i = pool.findIndex((t) => t.id === current.id);
+    if (dir < 0 && audio.currentTime > 3) { audio.currentTime = 0; return; }
+    const next = pool[(i + dir + pool.length) % pool.length];
+    if (next) load(next);
+  }
+
+  function closePlayer() {
+    if (!current) return;
+    current = null;                 // clear first so the pause handler doesn't re-save the position
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    store.set('audiolib:last', null);
+    $('player').classList.remove('show');
+    $('cur').textContent = $('dur').textContent = '0:00';
+    seek.value = 0; paintSeek(0);
+    document.title = 'Audio Cafe';
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+    paintState();
+  }
+
+  const skip = (s) => { if (current) audio.currentTime = Math.max(0, Math.min(audio.duration || 0, audio.currentTime + s)); };
+
+  list.addEventListener('click', (e) => {
+    const row = e.target.closest('.row');
+    if (!row) return;
+    const t = tracks[+row.dataset.id];
+    current && current.id === t.id ? toggle() : load(t);
+  });
+
+  $('toggle').onclick = toggle;
+  $('prev').onclick = () => step(-1);
+  $('next').onclick = () => step(1);
+  $('back').onclick = () => skip(-10);
+  $('fwd').onclick = () => skip(10);
+  $('close').onclick = closePlayer;
+
+  // ---------- seek bar ----------
+  function paintSeek(frac) {
+    seek.style.setProperty('--p', `${frac * 100}%`);
+  }
+  audio.addEventListener('timeupdate', () => {
+    if (seeking || !audio.duration) return;
+    const frac = audio.currentTime / audio.duration;
+    seek.value = Math.round(frac * 1000);
+    paintSeek(frac);
+    $('cur').textContent = fmt(audio.currentTime);
+    seek.setAttribute('aria-valuetext', `${fmt(audio.currentTime)} of ${fmt(audio.duration)}`);
+  });
+  let lastSave = 0;
+  const savePos = () => { if (current && audio.readyState) { lastSave = Date.now(); store.set('audiolib:last', { src: current.src, at: audio.currentTime }); } };
+  audio.addEventListener('timeupdate', () => { if (Date.now() - lastSave > 3000) savePos(); });
+  ['pause', 'seeked'].forEach((ev) => audio.addEventListener(ev, savePos));
+  addEventListener('pagehide', savePos);
+  audio.addEventListener('loadedmetadata', () => {
+    $('dur').textContent = fmt(audio.duration);
+    if (current && !durCache[current.src]) { durCache[current.src] = audio.duration; store.set('audiolib:durations', durCache); }
+  });
+  seek.addEventListener('input', () => {
+    seeking = true;
+    const frac = seek.value / 1000;
+    paintSeek(frac);
+    $('cur').textContent = fmt(frac * (audio.duration || 0));
+  });
+  seek.addEventListener('change', () => {
+    if (audio.duration) audio.currentTime = (seek.value / 1000) * audio.duration;
+    seeking = false;
+  });
+  $('rangeWrap').addEventListener('mousemove', (e) => {
+    const r = seek.getBoundingClientRect();
+    const frac = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    $('tip').style.left = `${frac * 100}%`;
+    $('tip').textContent = fmt(frac * (audio.duration || 0));
+  });
+
+  ['play', 'pause', 'playing'].forEach((ev) => audio.addEventListener(ev, paintState));
+  audio.addEventListener('ended', () => step(1));
+
+  // ---------- keyboard ----------
+  document.addEventListener('keydown', (e) => {
+    const typing = e.target === q;
+    if (e.key === '/' && !typing) { e.preventDefault(); q.focus(); return; }
+    if (e.key === 'Escape' && typing) { q.value = ''; render(); q.blur(); return; }
+    if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape') { closePlayer(); return; }
+    if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
+    else if (e.key === 'ArrowRight' && e.target !== seek) { e.preventDefault(); skip(10); }
+    else if (e.key === 'ArrowLeft' && e.target !== seek) { e.preventDefault(); skip(-10); }
+  });
+  q.addEventListener('input', render);
+  $('clear').onclick = () => { q.value = ''; render(); q.focus(); };
+
+  // ---------- media keys ----------
+  if ('mediaSession' in navigator) {
+    const ms = navigator.mediaSession;
+    ms.setActionHandler('play', () => audio.play());
+    ms.setActionHandler('pause', () => audio.pause());
+    ms.setActionHandler('previoustrack', () => step(-1));
+    ms.setActionHandler('nexttrack', () => step(1));
+    ms.setActionHandler('seekbackward', () => skip(-10));
+    ms.setActionHandler('seekforward', () => skip(10));
+    try { ms.setActionHandler('seekto', (d) => { audio.currentTime = d.seekTime; }); } catch {}
+  }
+
+  // ---------- theme ----------
+  const root = document.documentElement;
+  function applyTheme(t) {
+    root.dataset.theme = t;
+    const dark = t === 'dark';
+    $('themeColor').content = dark ? '#808080' : '#f4f4f3';
+    $('themeIcon').textContent = dark ? '🌙' : '☀️';
+    $('themeToggle').setAttribute('aria-checked', String(dark));
+    $('themeToggle').title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  }
+  applyTheme(root.dataset.theme === 'dark' ? 'dark' : 'light');
+  $('themeToggle').onclick = () => {
+    const t = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    applyTheme(t);
+    try { localStorage.setItem('audiolib:theme', t); } catch {}
+  };
+
+  // ---------- start ----------
+  render();
+  const last = store.get('audiolib:last');
+  const resume = last && tracks.find((t) => t.src === last.src);
+  if (resume) {
+    load(resume, { autoplay: false, at: last.at || 0 });
+    $('cur').textContent = fmt(last.at || 0);
+  }
+})();
+</script>
+</body>
+</html>
