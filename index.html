@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" id="themeColor" content="#f4f4f3">
+<meta name="theme-color" id="themeColor" content="#1a1315">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Audio Cafe</title>
@@ -13,9 +13,9 @@
   (function () {
     var t = null;
     try { t = localStorage.getItem('audiolib:theme'); } catch (e) {}
-    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    if (t !== 'light' && t !== 'dark') t = 'dark';  // dark by default; a saved choice from the toggle still wins
     document.documentElement.dataset.theme = t;
-    document.getElementById('themeColor').content = t === 'dark' ? '#808080' : '#f4f4f3';
+    document.getElementById('themeColor').content = '#1a1315';
   })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -80,6 +80,28 @@
     font-feature-settings: "tnum" 0;
     transition: background-color .3s ease, color .3s ease;
   }
+  /* ---------- photo background ----------
+     A fixed layer rather than background-attachment: fixed, which iOS Safari ignores.
+     The dark wash keeps the white heading readable over the bright sky. The body colour
+     underneath matches the photo's darkest tones, so there's no flash of grey while it loads. */
+  body { background-color: #1a1315; }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      linear-gradient(180deg, rgba(10, 6, 8, .45) 0%, rgba(10, 6, 8, .15) 40%, rgba(10, 6, 8, .35) 100%),
+      url("img/road.jpg") center 40% / cover no-repeat;
+  }
+  @media (max-width: 900px) {
+    body::before {
+      background:
+        linear-gradient(180deg, rgba(10, 6, 8, .45) 0%, rgba(10, 6, 8, .15) 40%, rgba(10, 6, 8, .35) 100%),
+        url("img/road-small.jpg") center 40% / cover no-repeat;
+    }
+  }
+  /* Heading and count sit on the photo in both themes, so they're always white. */
+  h1, .count { color: #fff; text-shadow: 0 1px 12px rgba(0, 0, 0, .45); }
+  .count { font-weight: 500; opacity: .9; }
+
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
   svg { display: block; }
@@ -97,9 +119,7 @@
     margin: 0;
     font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em;
   }
-  .count { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
-  /* On the Win95 grey page, white is the most readable option for the small count line. */
-  :root[data-theme="dark"] .count { color: var(--ink); font-weight: 500; }
+  .count { margin: 6px 0 0; font-size: 14px; }
 
   /* Theme switch (sun / moon) */
   .theme-toggle {
@@ -169,12 +189,12 @@
   li { position: relative; }
   /* Inset divider that starts after the play button, as in native lists. */
   li + li::before {
-    content: ""; position: absolute; top: 0; right: 0; left: 70px;
+    content: ""; position: absolute; top: 0; right: 0; left: 76px;
     border-top: 1px solid var(--hair);
   }
   .row {
     display: grid;
-    grid-template-columns: 38px minmax(0, 1fr) auto;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
     align-items: center;
     gap: 16px;
     width: 100%; min-height: 64px;
@@ -189,20 +209,52 @@
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
     overflow: hidden; overflow-wrap: anywhere;
   }
-  .row .dur { color: var(--muted); font-size: 14px; }
+  .row .dur { color: var(--muted); font-size: 14px; white-space: nowrap; }
   .row.active .name { color: var(--accent); font-weight: 600; }
+  .row .info { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+  /* Listening progress under the title; only shown for tracks started but not finished. */
+  .prog { width: min(220px, 100%); height: 3px; border-radius: 2px; background: var(--track); overflow: hidden; }
+  .prog[hidden] { display: none; }
+  .prog i { display: block; height: 100%; width: var(--f, 0%); background: var(--accent); border-radius: 2px; transition: width .3s ease; }
+  .row .dur .tick { display: inline-block; vertical-align: -2px; margin-right: 4px; width: 13px; height: 13px; }
+  .row.done .dur { color: var(--accent); }
 
-  /* Play button in each row */
-  .pbtn {
-    width: 38px; height: 38px; border-radius: 50%;
+  /* ---------- generated cover art ----------
+     Each track gets a two-tone gradient (hue derived from its name) and its initials.
+     --c1 / --c2 are set inline per track. */
+  .cover {
+    position: relative; overflow: hidden;
     display: grid; place-items: center;
-    color: var(--ink);
-    border: 1px solid var(--hair);
-    transition: background-color .2s ease, color .2s ease, border-color .2s ease, transform .25s cubic-bezier(.2, .8, .2, 1);
+    background: linear-gradient(135deg, var(--c1, #7d8a6a), var(--c2, #3f4a30));
+    color: #fff; font-weight: 700; letter-spacing: .02em;
+    -webkit-user-select: none; user-select: none;
   }
-  .pbtn .icon { width: 14px; height: 14px; }
+  .cover::after { /* soft sheen so flat gradients read as artwork */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(120% 80% at 20% 0%, rgba(255, 255, 255, .22), transparent 55%);
+  }
+
+  /* Cover thumbnail in each row; a play / pause / level-bars overlay sits on top. */
+  .pbtn {
+    width: 44px; height: 44px; border-radius: 9px; font-size: 15px;
+    transition: transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .2s ease;
+  }
+  .pbtn .ini { transition: opacity .15s; }
+  /* Five-character labels like "100.7" get slightly smaller type so they fit. */
+  .pbtn.long { font-size: 12.5px; letter-spacing: 0; }
+  .mini-cover.long { font-size: 12px; letter-spacing: 0; }
+  .big-cover.long { font-size: clamp(48px, 10vh, 96px); }
+  .pbtn .scrim {
+    position: absolute; inset: 0; z-index: 1;
+    display: grid; place-items: center;
+    background: rgba(0, 0, 0, .4); opacity: 0;
+    transition: opacity .15s;
+  }
+  .pbtn .icon { width: 15px; height: 15px; }
   .pbtn .icon.is-play { transform: translateX(1px); } /* optical centring of the triangle */
-  .row.active .pbtn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .row.active .pbtn { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+  .row.active .pbtn .scrim { opacity: 1; }
+  .row.active .pbtn .ini { opacity: 0; }
 
   .eq { display: none; gap: 2px; align-items: flex-end; height: 13px; }
   .eq i { width: 3px; border-radius: 1px; background: currentColor; height: 30%; animation: eq 1s ease-in-out infinite; }
@@ -234,9 +286,15 @@
   }
   .player.show { transform: translate(-50%, 0); visibility: visible; transition: transform .45s cubic-bezier(.2, .8, .2, 1), background-color .3s, border-color .3s; }
   .top { display: flex; align-items: center; gap: 12px; }
-  .now { flex: 1; min-width: 0; }
+  /* Cover + title: tapping it opens the full-screen player. */
+  .now { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; border-radius: 10px; }
+  .mini-cover {
+    flex: none; width: 42px; height: 42px; border-radius: 8px; font-size: 14px;
+    transition: transform .25s cubic-bezier(.2, .8, .2, 1);
+  }
+  .now-text { min-width: 0; }
   .now strong { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .now small { display: block; margin-top: 1px; font-size: 13px; color: var(--muted); }
+  .now small { display: block; margin-top: 1px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .controls { display: flex; align-items: center; gap: 4px; }
   .ctl {
     width: 38px; height: 38px; border-radius: 50%;
@@ -266,6 +324,11 @@
   .play:active { transform: scale(.95); }
   .play svg.is-play { transform: translateX(1px); }
   .ctl.close { width: 34px; height: 34px; }
+  .ctl.speed {
+    width: auto; min-width: 46px; padding: 0 8px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .ctl.speed.changed { color: var(--accent); background: var(--accent-soft); }
   .controls .divider { width: 1px; height: 22px; background: var(--hair); margin: 0 6px; }
 
   .seek { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--muted); }
@@ -303,15 +366,145 @@
     opacity: 0; transition: opacity .15s; white-space: nowrap;
   }
 
+  /* ---------- live radio ---------- */
+  /* Section headings sit on the photo, so they're white like the page title. */
+  .section-label {
+    margin: 6px 4px 10px; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    color: #fff; opacity: .9; text-shadow: 0 1px 10px rgba(0, 0, 0, .5);
+  }
+  /* Sections are spaced with gap, so a hidden section never leaves an empty margin behind. */
+  .columns { display: flex; flex-direction: column; gap: 26px; }
+  .block[hidden] { display: none; }
+  /* Laptops and up: every card side by side, shortest on the left (--o and --n are set by render()). */
+  @media (min-width: 1280px) {
+    main:has(.columns.multi) { max-width: 1320px; }
+    .columns.multi {
+      display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr));
+      gap: 24px; align-items: start;
+    }
+    .columns.multi .block { order: var(--o, 0); }
+  }
+  /* Tablets: two columns. With three cards, the longest takes the left column and the other two
+     stack on the right (shorter first); the 1fr second row soaks up any height difference so the
+     right-hand cards sit snugly together. Phones keep everything stacked in natural order. */
+  @media (min-width: 760px) and (max-width: 1279px) {
+    main:has(.columns.multi) { max-width: 1040px; }
+    .columns.multi {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr;
+      gap: 24px 20px; align-items: start;
+    }
+    .columns.multi .block { order: var(--o, 0); }
+    .columns.multi.three .block.longest { grid-column: 1; grid-row: 1 / span 2; }
+    .columns.multi.three .block:not(.longest) { grid-column: 2; }
+  }
+  .row .sub { font-size: 13px; color: var(--muted); line-height: 1.3; margin-top: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Song currently on air, shown in place of the station's description. */
+  .row .sub.np { color: var(--ink); }
+  .row .sub.np::before { content: "♪ " / ""; color: var(--accent); font-weight: 700; }
+  .now-track { margin: 14px 0 0; display: flex; flex-direction: column; gap: 2px; }
+  .now-track[hidden] { display: none; }
+  .now-track strong { font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .now-track span { font-size: 15px; color: var(--muted); }
+  .now-track strong::before { content: "♪ " / ""; color: var(--accent); }
+  :root { --live: #c42b2b; }
+  :root[data-theme="dark"] { --live: #ffc2bd; }
+  .live-tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--live);
+  }
+  .live-tag::before, .live-badge::before {
+    content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+  }
+  .row.playing .live-tag::before, .is-live .live-badge::before { animation: live-pulse 1.6s ease-in-out infinite; }
+  /* The card headings already say "radio", so the tag only marks the station you're on;
+     everywhere else that space goes to the song title. */
+  .live-tag { display: none; }
+  .row.active .live-tag { display: inline-flex; }
+  @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+  /* While a station plays: no seek bar, skips, prev/next or speed. A LIVE badge takes the seek bar's place. */
+  .live-badge {
+    display: none; align-items: center; gap: 7px;
+    font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--live);
+  }
+  .is-live .seek .range, .is-live .seek .t-cur, .is-live .seek .t-dur { display: none; }
+  .is-live .live-badge { display: inline-flex; }
+  .is-live .full .seek { justify-content: center; }
+  .is-live .ctl.skip, .is-live #prev, .is-live #next, .is-live .ctl.speed,
+  .is-live #fprev, .is-live #fnext, .is-live #fback, .is-live #ffwd, .is-live .full-extra { display: none; }
+  .is-live .full-controls { justify-content: center; }
+
+  /* ---------- full-screen player ---------- */
+  .full {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center;
+    padding: max(14px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+    background: var(--bg);
+    overflow-y: auto; overscroll-behavior: contain;
+    transform: translateY(100%); visibility: hidden;
+    transition: transform .45s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .45s, background-color .3s;
+  }
+  .full.show { transform: none; visibility: visible; transition: transform .45s cubic-bezier(.2, .8, .2, 1), background-color .3s; }
+  /* Blurred wash of the cover's colours behind everything, as in Apple Podcasts. */
+  .full::before {
+    content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(50% 45% at 25% 20%, var(--c1, transparent), transparent 70%),
+      radial-gradient(55% 50% at 80% 75%, var(--c2, transparent), transparent 70%);
+    filter: blur(60px); opacity: .45;
+    transition: opacity .3s;
+  }
+  :root[data-theme="dark"] .full::before { opacity: .6; }
+  /* Always dark, whichever theme the list uses, so it matches the photo background. */
+  .full {
+    --ink: #fff; --muted: rgba(255, 255, 255, .72); --hair: rgba(255, 255, 255, .22);
+    --track: rgba(255, 255, 255, .22); --hover: rgba(255, 255, 255, .1);
+    --accent: #dbe3c4; --accent-soft: rgba(219, 227, 196, .16); --on-accent: #2b3320;
+    --panel: #1a1315; --live: #ffc2bd;
+    background: #1a1315; color: var(--ink);
+  }
+  .full::before { opacity: .55; }
+  .full-bar { width: 100%; max-width: 440px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .full-bar .label { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .full-bar .spacer { width: 44px; }
+  .full-body {
+    flex: 1; width: 100%; max-width: 440px;
+    display: flex; flex-direction: column; justify-content: center; gap: 22px;
+    padding: 18px 0 0;
+  }
+  .big-cover {
+    width: min(100%, 46vh, 380px); aspect-ratio: 1; margin: 0 auto 6px;
+    border-radius: 22px; font-size: clamp(56px, 13vh, 120px); letter-spacing: .01em;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .28), 0 4px 14px rgba(0, 0, 0, .12);
+    transition: transform .5s cubic-bezier(.2, .8, .2, 1);
+  }
+  /* Artwork eases back a little while paused. */
+  .full:not(.playing) .big-cover { transform: scale(.9); }
+  .full-meta h2 { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: -.015em; overflow-wrap: anywhere; }
+  .full-meta p { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+  .full-side { display: flex; flex-direction: column; gap: 22px; }
+  .full .seek { margin-top: 0; }
+  .full-controls { display: flex; align-items: center; justify-content: space-between; }
+  .full .ctl { width: 50px; height: 50px; color: var(--ink); }
+  .full .ctl svg { width: 26px; height: 26px; }
+  .full .play { width: 76px; height: 76px; margin: 0; }
+  .full .play svg { width: 30px; height: 30px; }
+  .full #fprev svg, .full #fnext svg { width: 22px; height: 22px; }
+  .full-extra { display: flex; justify-content: center; }
+  .full .ctl.speed { width: auto; height: 38px; min-width: 64px; font-size: 14px; border: 1px solid var(--hair); }
+  .full .ctl.speed.changed { border-color: transparent; }
+  body.full-open { overflow: hidden; }
+
   /* ---------- mouse / trackpad only ---------- */
   @media (hover: hover) and (pointer: fine) {
     .row:hover { background: var(--row-hover); }
-    /* Hovering the row: the play button picks up the accent. */
-    .row:hover .pbtn { border-color: transparent; background: var(--accent-soft); color: var(--accent); }
-    /* Hovering the button itself: solid accent, slightly larger. */
-    .row .pbtn:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); transform: scale(1.08); }
+    /* Hovering the row: the cover shows a play icon. */
+    .row:hover .pbtn .scrim { opacity: 1; }
+    .row:hover .pbtn .ini { opacity: 0; }
+    /* Hovering the cover itself: slightly larger. */
+    .row .pbtn:hover { transform: scale(1.06); }
     .row .pbtn:hover:active { transform: scale(.96); }
-    .row.active:hover .pbtn { background: var(--accent); color: var(--on-accent); }
+    .now:hover .mini-cover { transform: scale(1.06); }
+    .now:hover .now-text strong { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--hair); }
     /* On the playing row, hover swaps the level bars for a pause icon. */
     .row.playing:hover .eq { display: none; }
     .row.playing:hover .pbtn .icon { display: block; }
@@ -330,15 +523,15 @@
     .range:hover input::-webkit-slider-thumb { transform: scale(1.25); }
   }
   .row:focus-visible { outline-offset: -2px; border-radius: var(--r-panel); }
-  .row:focus-visible .pbtn { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
-  .row.active:focus-visible .pbtn { background: var(--accent); color: var(--on-accent); }
+  .row:focus-visible .pbtn .scrim { opacity: 1; }
+  .row:focus-visible .pbtn .ini { opacity: 0; }
 
   /* ---------- touch screens ---------- */
   @media (pointer: coarse) {
     .search kbd { display: none; }
     .search .clear { width: 40px; height: 40px; right: 3px; }
     .ctl, .ctl.close { width: 44px; height: 44px; }
-    .pbtn { width: 40px; height: 40px; }
+    .ctl.speed { width: auto; min-width: 52px; }
     .theme-toggle { width: 64px; height: 36px; }
     .theme-toggle .knob { width: 28px; height: 28px; font-size: 16px; }
     :root[data-theme="dark"] .theme-toggle .knob { transform: translateX(28px); }
@@ -352,7 +545,7 @@
     main { padding-top: max(36px, env(safe-area-inset-top)); padding-bottom: calc(250px + env(safe-area-inset-bottom)); }
     h1 { font-size: 30px; }
     .row { gap: 14px; padding-left: 12px; padding-right: 14px; }
-    li + li::before { left: 66px; }
+    li + li::before { left: 70px; }
     /* Player stacks: title + close, seek bar, then a full row of controls. */
     .player {
       display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; row-gap: 8px;
@@ -363,15 +556,22 @@
     .top, .controls { display: contents; }
     .now { order: 0; flex: 1 1 0; padding-left: 8px; }
     .now strong { font-size: 16px; }
-    .ctl.close { order: 1; }
+    .player .ctl.close, .player .ctl.speed { order: 1; }
     .controls .divider { display: none; }
-    .seek { order: 2; flex: 1 1 100%; margin-top: 0; padding: 0 8px; gap: 10px; }
+    .player .seek { order: 2; flex: 1 1 100%; margin-top: 0; padding: 0 8px; gap: 10px; }
     .seek span { min-width: 36px; }
-    .ctl.skip, #prev, #next, .play { order: 3; }
+    .player .ctl.skip, #prev, #next, .player .play { order: 3; }
     #back { margin-left: auto; }
     #fwd { margin-right: auto; }
-    .play { width: 56px; height: 56px; margin: 0 10px; }
-    .play svg { width: 22px; height: 22px; }
+    .player .play { width: 56px; height: 56px; margin: 0 10px; }
+    .player .play svg { width: 22px; height: 22px; }
+    /* Live radio on a phone: one compact row (cover, station + song, play, close). There's no seek
+       bar to show, and the status line already reads "Live · song". */
+    .is-live .player .seek { display: none; }
+    .is-live .player .play { order: 1; width: 46px; height: 46px; margin: 0 2px 0 4px; }
+    .is-live .player .play svg { width: 18px; height: 18px; }
+    .mini-cover { width: 40px; height: 40px; }
+    .now { padding-left: 2px; }
   }
 
   /* ---------- tablets ---------- */
@@ -386,8 +586,13 @@
     header { margin-bottom: 14px; }
     .player { padding: 8px 16px 6px; bottom: calc(8px + env(safe-area-inset-bottom)); }
     .now small { display: none; }
-    .play { width: 44px; height: 44px; }
-    .seek { margin-top: 2px; }
+    .player .play { width: 44px; height: 44px; }
+    .player .seek { margin-top: 2px; }
+    .mini-cover { width: 34px; height: 34px; font-size: 12px; }
+    /* Sideways phone: artwork beside the controls instead of above them. */
+    .full-body { flex-direction: row; align-items: center; max-width: 760px; gap: 28px; padding-top: 8px; }
+    .big-cover { width: min(62vh, 260px); flex: none; margin: 0; }
+    .full-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
     input[type=range] { height: 28px; }
   }
 
@@ -396,6 +601,8 @@
     *, *::before, *::after { transition-duration: 0s !important; }
     .row .pbtn:hover, .play:hover { transform: none; }
     .play:hover::after { animation: none; }
+    .row.playing .live-tag::before, .is-live .live-badge::before { animation: none; }
+    .full:not(.playing) .big-cover { transform: none; }
   }
 </style>
 </head>
@@ -413,20 +620,36 @@
 
   <div class="search">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input id="q" type="search" placeholder="Search recordings" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search recordings by name">
+    <input id="q" type="search" placeholder="Search stations & recordings" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Search stations and recordings by name">
     <kbd title="Press / to search">/</kbd>
     <button class="clear" id="clear" type="button" aria-label="Clear search" title="Clear search (Esc)">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
 
-  <ol id="list"></ol>
+  <div class="columns" id="columns">
+    <section class="block" id="radioCol" aria-labelledby="radioLabel">
+      <h2 class="section-label" id="radioLabel">Music radio</h2>
+      <ol id="radio"></ol>
+    </section>
+    <section class="block" id="newsCol" aria-labelledby="newsLabel">
+      <h2 class="section-label" id="newsLabel">News radio</h2>
+      <ol id="news"></ol>
+    </section>
+    <section class="block" id="listCol" aria-labelledby="listLabel">
+      <h2 class="section-label" id="listLabel">Recordings</h2>
+      <ol id="list"></ol>
+    </section>
+  </div>
   <div class="empty" id="empty"></div>
 </main>
 
 <section class="player" id="player" aria-label="Player">
   <div class="top">
-    <div class="now"><strong id="title">—</strong><small id="state">Paused</small></div>
+    <button class="now" id="expand" type="button" aria-label="Open full player" title="Open full player">
+      <span class="cover mini-cover" id="miniCover" aria-hidden="true"><span class="ini"></span></span>
+      <span class="now-text"><strong id="title">—</strong><small id="state">Paused</small></span>
+    </button>
     <div class="controls">
       <button class="ctl skip" id="back" aria-label="Back 10 seconds" title="Back 10 seconds (←)">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12" y="15.6" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-weight="700">10</text></svg>
@@ -443,6 +666,7 @@
       <button class="ctl skip" id="fwd" aria-label="Forward 10 seconds" title="Forward 10 seconds (→)">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="12" y="15.6" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-weight="700">10</text></svg>
       </button>
+      <button class="ctl speed" id="speed" aria-label="Playback speed 1×" title="Playback speed (&lt; and &gt;)">1×</button>
       <span class="divider" aria-hidden="true"></span>
       <button class="ctl close" id="close" aria-label="Close player" title="Close player (Esc)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -450,24 +674,78 @@
     </div>
   </div>
   <div class="seek">
-    <span id="cur">0:00</span>
+    <span class="t-cur">0:00</span>
     <div class="range" id="rangeWrap">
-      <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Playback position">
+      <input id="seek" class="seekbar" type="range" min="0" max="1000" step="1" value="0" aria-label="Playback position">
       <div class="tip" id="tip">0:00</div>
     </div>
-    <span id="dur">0:00</span>
+    <span class="t-dur">0:00</span>
+    <span class="live-badge">Live</span>
+  </div>
+</section>
+<section class="full" id="full" role="dialog" aria-modal="true" aria-label="Now playing">
+  <div class="full-bar">
+    <button class="ctl" id="collapse" type="button" aria-label="Close full player" title="Close (Esc)">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <span class="label">Now playing</span>
+    <span class="spacer" aria-hidden="true"></span>
+  </div>
+  <div class="full-body">
+    <div class="cover big-cover" id="bigCover" aria-hidden="true"><span class="ini"></span></div>
+    <div class="full-side">
+      <div class="full-meta">
+        <h2 id="ftitle">—</h2>
+        <p id="fstate">Paused</p>
+        <p class="now-track" id="fnow" hidden></p>
+      </div>
+      <div class="seek">
+        <span class="t-cur">0:00</span>
+        <div class="range">
+          <input id="fseek" class="seekbar" type="range" min="0" max="1000" step="1" value="0" aria-label="Playback position">
+        </div>
+        <span class="t-dur">0:00</span>
+        <span class="live-badge">Live</span>
+      </div>
+      <div class="full-controls">
+        <button class="ctl" id="fprev" aria-label="Previous recording" title="Previous">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+        </button>
+        <button class="ctl" id="fback" aria-label="Back 10 seconds" title="Back 10 seconds (←)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12" y="15.6" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-weight="700">10</text></svg>
+        </button>
+        <button class="play" id="ftoggle" aria-label="Play">
+          <svg id="ftoggleIcon" viewBox="0 0 24 24" fill="currentColor"></svg>
+        </button>
+        <button class="ctl" id="ffwd" aria-label="Forward 10 seconds" title="Forward 10 seconds (→)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/><text x="12" y="15.6" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-weight="700">10</text></svg>
+        </button>
+        <button class="ctl" id="fnext" aria-label="Next recording" title="Next">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+        </button>
+      </div>
+      <div class="full-extra">
+        <button class="ctl speed" id="fspeed" aria-label="Playback speed 1×" title="Playback speed (&lt; and &gt;)">1×</button>
+      </div>
+    </div>
   </div>
 </section>
 
 <audio id="audio" preload="metadata"></audio>
 
 <script src="tracks.js"></script>
+<script src="stations.js"></script>
 <script>
 (() => {
   const PLAY = '<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/>';
   const PAUSE = '<rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/>';
 
   const tracks = (window.TRACKS || []).map((t, i) => ({ ...t, id: i }));
+  // Live stations get string ids ("s0", "s1") so they never collide with track ids.
+  // Stations take palette colours in dial order, so neighbours never share a colour.
+  const stations = (window.STATIONS || []).map((s, i) => ({ ...s, id: `s${i}`, live: true, pal: i }));
+  const byId = (id) => (String(id)[0] === 's' ? stations[+String(id).slice(1)] : tracks[+id]);
+  const radio = document.getElementById('radio'), news = document.getElementById('news');
   const $ = (id) => document.getElementById(id);
   const audio = $('audio'), list = $('list'), q = $('q'), seek = $('seek');
 
@@ -476,8 +754,13 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   };
   const durCache = store.get('audiolib:durations') || {};
+  // Listening position per track: { [src]: { at: seconds, done: bool } }
+  const progress = store.get('audiolib:progress') || {};
+  const DONE_WITHIN = 30;  // seconds from the end that count as "finished"
+  const RATES = [1, 1.25, 1.5, 1.75, 2, 0.75];
 
   let current = null;      // track object
+  let ready = false;       // true once the current track has loaded and jumped to its saved position
   let visible = tracks;    // filtered list
   let seeking = false;
 
@@ -489,49 +772,186 @@
   };
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const plural = (n) => `${n} ${n === 1 ? 'recording' : 'recordings'}`;
+  const TICK = '<svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const left = (s) => {
+    const m = Math.ceil(s / 60);
+    if (m < 1) return '<1 min left';
+    return m < 60 ? `${m} min left` : `${Math.floor(m / 60)} h ${m % 60} min left`;
+  };
+
+  // ---------- generated cover art ----------
+  // A colour pair picked from the title (always the same for the same title),
+  // plus initials from its first two meaningful words.
+  // Muted, earthy pairs that sit with the olive-sage accent. Initials are decorative
+  // (aria-hidden); the track name is always shown as real text beside them.
+  const PALETTE = [
+    ['#6f7f55', '#3a4630'],  // sage
+    ['#b0664a', '#5e3326'],  // terracotta
+    ['#5b7088', '#2e3a4c'],  // slate blue
+    ['#86607e', '#45304a'],  // plum
+    ['#a9843f', '#5a4220'],  // ochre
+    ['#4f7f7a', '#28433f'],  // teal
+    ['#8f5a52', '#4a2c2b'],  // clay
+    ['#6b6a8f', '#363552'],  // dusk
+    ['#7c7354', '#423c2a'],  // olive-khaki
+    ['#5f8063', '#2f4434'],  // moss
+  ];
+  const STOP = /^(the|a|an|of|and|in|on|for|to|with|at|by)$/i;
+  function coverOf(t) {
+    if (t.cover) return t.cover;
+    let h = 0;
+    for (const ch of t.name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    const [c1, c2] = PALETTE[(t.pal ?? h) % PALETTE.length];
+    const words = t.name.replace(/[’']s\b/gi, '').split(/[\s\-–—_.,:;()]+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+    const keep = words.filter((w) => !STOP.test(w));
+    const ini = (keep.length ? keep : words).slice(0, 2).map((w) => w.match(/[\p{L}\p{N}]/u)[0].toUpperCase()).join('') || '♪';
+    const label = t.ini || ini;
+    return (t.cover = { ini: label, long: label.length > 4, c1, c2 });
+  }
+  const coverStyle = (t) => `--c1:${coverOf(t).c1};--c2:${coverOf(t).c2}`;
+  function paintCovers(t) {
+    const c = coverOf(t);
+    for (const el of [$('miniCover'), $('bigCover'), full]) {
+      el.style.setProperty('--c1', c.c1);
+      el.style.setProperty('--c2', c.c2);
+      el.classList.toggle('long', c.long);
+      const ini = el.querySelector(':scope > .ini');
+      if (ini) ini.textContent = c.ini;
+    }
+  }
+  // PNG version of the cover for the lock screen / system Now Playing panel.
+  function artwork(t) {
+    const c = coverOf(t);
+    if ('png' in c) return c.png;
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 512;
+      const x = cv.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 512, 512);
+      g.addColorStop(0, c.c1); g.addColorStop(1, c.c2);
+      x.fillStyle = g; x.fillRect(0, 0, 512, 512);
+      const sheen = x.createRadialGradient(100, 0, 0, 100, 0, 420);
+      sheen.addColorStop(0, 'rgba(255,255,255,.22)'); sheen.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = sheen; x.fillRect(0, 0, 512, 512);
+      x.fillStyle = '#fff';
+      x.font = '700 190px "Hanken Grotesk", -apple-system, sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(c.ini, 256, 268);
+      c.png = cv.toDataURL('image/png');
+    } catch { c.png = null; }
+    return c.png;
+  }
+
+  // What a row shows on the right, and how full its bar is.
+  function rowMeta(t) {
+    if (t.live) {
+      const n = nowCache[t.id];
+      return { done: false, frac: null, html: '<span class="live-tag">Live</span>', text: n ? `live radio, ${nowText(n)}` : 'live radio' };
+    }
+    const d = durCache[t.src], p = progress[t.src];
+    if (p && p.done) return { done: true, frac: null, html: `${TICK}Played`, text: 'Played' };
+    if (p && p.at > 1 && d) {
+      const frac = Math.min(1, p.at / d);
+      return { done: false, frac, html: left(d - p.at), text: left(d - p.at) };
+    }
+    return { done: false, frac: null, html: d ? fmt(d) : '', text: d ? fmt(d) : '' };
+  }
+  function paintRow(t) {
+    const row = document.querySelector(`.row[data-id="${t.id}"]`);
+    if (!row) return;
+    const m = rowMeta(t);
+    row.classList.toggle('done', m.done);
+    row.querySelector('.dur').innerHTML = m.html;
+    const bar = row.querySelector('.prog');
+    bar.hidden = m.frac === null;
+    if (m.frac !== null) bar.firstElementChild.style.setProperty('--f', `${m.frac * 100}%`);
+  }
 
   // ---------- list ----------
   function render() {
     q.parentElement.classList.toggle('has-text', q.value.length > 0);
     const term = q.value.trim().toLowerCase();
-    visible = term ? tracks.filter((t) => t.name.toLowerCase().includes(term)) : tracks;
-    list.innerHTML = visible.map((t) => `
+    const match = (t) => !term || `${t.name} ${t.sub || ''}`.toLowerCase().includes(term);
+    visible = tracks.filter(match);
+    const liveShown = stations.filter(match);
+    const musicShown = liveShown.filter((t) => t.kind !== 'news');
+    const newsShown = liveShown.filter((t) => t.kind === 'news');
+    const rowHtml = (t) => `
       <li><button class="row" data-id="${t.id}" aria-label="Play ${esc(t.name)}">
-        <span class="pbtn">
-          <svg class="icon" viewBox="0 0 24 24" fill="currentColor"></svg>
-          <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="cover pbtn${coverOf(t).long ? ' long' : ''}" style="${coverStyle(t)}">
+          <span class="ini" aria-hidden="true">${esc(coverOf(t).ini)}</span>
+          <span class="scrim">
+            <svg class="icon" viewBox="0 0 24 24" fill="currentColor"></svg>
+            <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+          </span>
         </span>
-        <span class="name">${esc(t.name)}</span>
-        <span class="dur tnum" data-dur="${t.id}">${durCache[t.src] ? fmt(durCache[t.src]) : ''}</span>
-      </button></li>`).join('');
+        <span class="info">
+          <span class="name">${esc(t.name)}</span>
+          ${t.sub || t.live ? `<span class="sub">${esc(subText(t))}</span>` : ''}
+          <span class="prog" hidden><i></i></span>
+        </span>
+        <span class="dur tnum"></span>
+      </button></li>`;
+    radio.innerHTML = musicShown.map(rowHtml).join('');
+    news.innerHTML = newsShown.map(rowHtml).join('');
+    list.innerHTML = visible.map(rowHtml).join('');
+    [...liveShown, ...visible].forEach(paintRow);
+    // Each section hides when it has nothing to show; side by side only when both have rows.
+    // Cards with nothing to show hide. The rest sit side by side on wide screens, ordered by
+    // their full length (not the search result), so cards don't jump around while you type.
+    const cards = [
+      { id: 'radioCol', shown: musicShown.length, total: stations.filter((t) => t.kind !== 'news').length },
+      { id: 'newsCol', shown: newsShown.length, total: stations.filter((t) => t.kind === 'news').length },
+      { id: 'listCol', shown: visible.length, total: tracks.length },
+    ];
+    cards.forEach((c) => { $(c.id).hidden = !c.shown; });
+    const open = cards.filter((c) => c.shown).sort((a, b) => a.total - b.total);
+    cards.forEach((c) => $(c.id).classList.remove('longest'));
+    open.forEach((c, i) => $(c.id).style.setProperty('--o', i));
+    if (open.length) $(open[open.length - 1].id).classList.add('longest');
+    $('columns').style.setProperty('--n', open.length);
+    $('columns').classList.toggle('multi', open.length > 1);
+    $('columns').classList.toggle('three', open.length === 3);
 
     const empty = $('empty');
-    if (!tracks.length) {
+    if (!tracks.length && !stations.length) {
       empty.textContent = 'No recordings yet. Put audio files in the mp3 folder, run ./build.sh, then reload this page.';
-    } else if (!visible.length) {
-      empty.textContent = `No recordings match “${q.value.trim()}”.`;
+    } else if (!visible.length && !liveShown.length) {
+      empty.textContent = `Nothing matches “${q.value.trim()}”.`;
     }
-    empty.classList.toggle('show', visible.length === 0);
-    $('meta').textContent = term ? `${visible.length} of ${plural(tracks.length)}` : plural(tracks.length);
+    empty.classList.toggle('show', visible.length === 0 && liveShown.length === 0);
+    const total = [
+      stations.length && `${stations.length} ${stations.length === 1 ? 'station' : 'stations'}`,
+      tracks.length && plural(tracks.length),
+    ].filter(Boolean).join(' · ');
+    $('meta').textContent = term ? `${visible.length + liveShown.length} of ${tracks.length + stations.length} shown` : total;
     paintState();
   }
 
   function paintState() {
     const playing = !audio.paused;
-    list.querySelectorAll('.row').forEach((row) => {
-      const isCur = current && +row.dataset.id === current.id;
+    document.querySelectorAll('.row').forEach((row) => {
+      const isCur = current && row.dataset.id === String(current.id);
       const showPause = isCur && playing;
       row.classList.toggle('active', !!isCur);
       row.classList.toggle('playing', !!showPause);
       const icon = row.querySelector('.icon');
       icon.innerHTML = showPause ? PAUSE : PLAY;
       icon.classList.toggle('is-play', !showPause);
-      row.setAttribute('aria-label', `${showPause ? 'Pause' : 'Play'} ${row.querySelector('.name').textContent}`);
+      const status = rowMeta(byId(row.dataset.id)).text;
+      row.setAttribute('aria-label', `${showPause ? 'Pause' : 'Play'} ${row.querySelector('.name').textContent}${status ? `, ${status}` : ''}`);
     });
-    $('toggleIcon').innerHTML = playing ? PAUSE : PLAY;
-    $('toggleIcon').classList.toggle('is-play', !playing);
-    $('toggle').setAttribute('aria-label', playing ? 'Pause' : 'Play');
-    $('state').textContent = playing ? 'Playing' : 'Paused';
+    for (const p of ['', 'f']) {
+      $(p + 'toggleIcon').innerHTML = playing ? PAUSE : PLAY;
+      $(p + 'toggleIcon').classList.toggle('is-play', !playing);
+      $(p + 'toggle').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    }
+    if (!playing) setState('Paused');
+    else if (current && current.live) {
+      const n = nowCache[current.id];
+      setState(n ? `Live · ${nowText(n)}` : 'Live', 'Live');
+    } else setState('Playing');
+    $('full').classList.toggle('playing', playing);
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   }
 
@@ -549,37 +969,78 @@
       if (d && isFinite(d)) {
         durCache[t.src] = d;
         store.set('audiolib:durations', durCache);
-        const el = list.querySelector(`[data-dur="${t.id}"]`);
-        if (el) el.textContent = fmt(d);
+        paintRow(t);
       }
     }
   })();
 
   // ---------- playback ----------
-  function load(t, { autoplay = true, at = 0 } = {}) {
+  // Picks up where you left off in this track; a finished track starts again from the top.
+  const resumeAt = (t) => { const p = !t.live && progress[t.src]; return p && !p.done ? p.at : 0; };
+  // Mini player gets the full line; the big player can show something shorter (the song has its own block there).
+  const setState = (mini, big = mini) => { $('state').textContent = mini; $('fstate').textContent = big; };
+  // Live radio always plays at 1×; the speed setting applies to recordings only.
+  const rateFor = (t) => (t && t.live ? 1 : audio.defaultPlaybackRate);
+  const play = () => { const p = audio.play(); if (p) p.catch(() => {}); };
+  let fellBack = false;             // this load has already switched to the station's fallback stream
+
+  function load(t, { autoplay = true, at = resumeAt(t) } = {}) {
+    savePos();                      // keep the place in the track we're leaving
     current = t;
-    audio.src = t.src;
-    $('title').textContent = t.name;
+    ready = false;
+    fellBack = false;
+    document.body.classList.toggle('is-live', !!t.live);
+    audio.src = t.live && t.useFallback ? t.fallback : t.src;
+    audio.playbackRate = rateFor(t);  // a new src resets the rate in some browsers
+    $('title').textContent = $('ftitle').textContent = t.name;
+    paintCovers(t);
     document.title = `${t.name} – Audio Cafe`;
     $('player').classList.add('show');
+    setText('.t-cur', fmt(at));
     audio.addEventListener('loadedmetadata', () => {
       if (at) audio.currentTime = at;
-      if (autoplay) audio.play();
+      audio.playbackRate = rateFor(current);
+      ready = true;
+      if (autoplay) play();
     }, { once: true });
     if ('mediaSession' in navigator) {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: t.name, artist: 'Audio Cafe' });
+      const art = artwork(t);
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: t.name, artist: 'Audio Cafe',
+        artwork: art ? [{ src: art, sizes: '512x512', type: 'image/png' }] : [],
+      });
     }
-    store.set('audiolib:last', { src: t.src, at });
+    if (!t.live) store.set('audiolib:last', { src: t.src, at });
     paintState();
+    if (t.live && autoplay) setState('Connecting…');
+    paintNowPlayer();
+    if (t.live) refreshNow([t]);
   }
 
   function toggle() {
     if (!current) { if (visible[0]) load(visible[0]); return; }
-    audio.paused ? audio.play() : audio.pause();
+    // Resuming a paused station reconnects, so you hear it live rather than from a stale buffer.
+    if (current.live) { audio.paused ? load(current) : audio.pause(); return; }
+    audio.paused ? play() : audio.pause();
   }
 
+  // A station that refuses to connect switches to its fallback stream, if it has one.
+  audio.addEventListener('error', () => {
+    if (!current || !current.live || !audio.getAttribute('src')) return;
+    if (current.fallback && !fellBack && !current.useFallback) {
+      fellBack = current.useFallback = true;   // remember for the rest of the visit
+      const wasReady = ready;
+      audio.src = current.fallback;
+      audio.playbackRate = 1;
+      if (wasReady) play();                    // otherwise the pending loadedmetadata handler starts it
+      return;
+    }
+    setState(current.usOnly ? 'Only available in the US' : 'Couldn’t connect');
+  });
+  audio.addEventListener('waiting', () => { if (current && current.live) setState('Connecting…'); });
+
   function step(dir) {
-    if (!current) return;
+    if (!current || current.live) return;
     const pool = visible.length ? visible : tracks;
     const i = pool.findIndex((t) => t.id === current.id);
     if (dir < 0 && audio.currentTime > 3) { audio.currentTime = 0; return; }
@@ -589,66 +1050,241 @@
 
   function closePlayer() {
     if (!current) return;
-    current = null;                 // clear first so the pause handler doesn't re-save the position
+    closeFull();
+    savePos();                      // remember this track's place before closing
+    current = null;                 // clear so the pause handler doesn't save again
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
     store.set('audiolib:last', null);
     $('player').classList.remove('show');
-    $('cur').textContent = $('dur').textContent = '0:00';
-    seek.value = 0; paintSeek(0);
+    document.body.classList.remove('is-live');
+    setText('.t-cur', '0:00'); setText('.t-dur', '0:00');
+    seeks.forEach((s) => { s.value = 0; }); paintSeek(0);
     document.title = 'Audio Cafe';
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
     paintState();
   }
 
-  const skip = (s) => { if (current) audio.currentTime = Math.max(0, Math.min(audio.duration || 0, audio.currentTime + s)); };
+  const skip = (s) => { if (current && !current.live) audio.currentTime = Math.max(0, Math.min(audio.duration || 0, audio.currentTime + s)); };
 
-  list.addEventListener('click', (e) => {
-    const row = e.target.closest('.row');
-    if (!row) return;
-    const t = tracks[+row.dataset.id];
-    current && current.id === t.id ? toggle() : load(t);
-  });
+  for (const l of [list, radio, news]) {
+    l.addEventListener('click', (e) => {
+      const row = e.target.closest('.row');
+      if (!row) return;
+      const t = byId(row.dataset.id);
+      current && current.id === t.id ? toggle() : load(t);
+    });
+  }
 
-  $('toggle').onclick = toggle;
-  $('prev').onclick = () => step(-1);
-  $('next').onclick = () => step(1);
-  $('back').onclick = () => skip(-10);
-  $('fwd').onclick = () => skip(10);
+  // The mini player and the full player share every control.
+  for (const p of ['', 'f']) {
+    $(p + 'toggle').onclick = toggle;
+    $(p + 'prev').onclick = () => step(-1);
+    $(p + 'next').onclick = () => step(1);
+    $(p + 'back').onclick = () => skip(-10);
+    $(p + 'fwd').onclick = () => skip(10);
+  }
   $('close').onclick = closePlayer;
 
-  // ---------- seek bar ----------
+  // ---------- now playing on the radio ----------
+  // Each station's nowPlaying setting says where its current song is published (all of these allow
+  // browser requests). Result per station: { title, artist } for a song, { show } for a programme name,
+  // or null when nothing is listed (ads, news, talk).
+  const nowCache = {};
+  const nowText = (n) => (n.show ? `On air: ${n.show}` : n.artist ? `${n.title} — ${n.artist}` : n.title);
+  const subText = (t) => {
+    const n = t.live && nowCache[t.id];
+    return n ? nowText(n) : `${t.sub || ''}${t.usOnly ? ' · US only' : ''}`;
+  };
+
+  // Returns undefined when the request itself fails, so a network blip doesn't wipe what's showing.
+  async function fetchNow(st) {
+    const np = st.nowPlaying;
+    if (!np) return null;
+    try {
+      if (np.type === 'triton') {
+        const r = await fetch(`https://np.tritondigital.com/public/nowplaying?mountName=${encodeURIComponent(np.mount)}&numberToFetch=1&eventType=track`);
+        if (!r.ok) return undefined;
+        const x = new DOMParser().parseFromString(await r.text(), 'text/xml');
+        const prop = (name) => (x.querySelector(`property[name="${name}"]`)?.textContent || '').trim();
+        const title = prop('cue_title');
+        return title ? { title, artist: prop('track_artist_name') } : null;
+      }
+      if (np.type === 'iheart') {
+        const r = await fetch(`https://us.api.iheart.com/api/v3/live-meta/stream/${np.id}/currentTrackMeta?defaultMetadata=true`);
+        if (r.status === 204) return null;            // nothing on air right now (ad break, talk)
+        if (!r.ok) return undefined;
+        const j = await r.json();
+        if (j.endTime && j.endTime < Date.now() - 2 * 60 * 1000) return null;  // stale entry
+        return j.title ? { title: j.title, artist: j.artist || '' } : null;
+      }
+      if (np.type === 'icecast') {
+        const r = await fetch(np.url);
+        if (!r.ok) return undefined;
+        let src = (await r.json()).icestats?.source || [];
+        if (!Array.isArray(src)) src = [src];
+        const raw = (src.find((x) => (x.listenurl || '').endsWith(np.mount))?.title || '').trim();
+        if (!raw || raw === '-') return null;
+        if (np.format === 'show') return { show: raw };
+        const parts = raw.split(' - ').map((p) => p.trim()).filter(Boolean);
+        if (parts.length < 2) return { title: raw, artist: '' };
+        return np.format === 'artist-title'
+          ? { artist: parts[0], title: parts.slice(1).join(' - ') }
+          : { title: parts[0], artist: parts[1] };    // "title-artist" (extra parts are album, label)
+      }
+    } catch { return undefined; }
+    return null;
+  }
+
+  function paintNow(st) {
+    const sub = document.querySelector(`.row[data-id="${st.id}"] .sub`);
+    if (sub) {
+      sub.textContent = subText(st);
+      sub.classList.toggle('np', !!nowCache[st.id]);
+    }
+    if (current && current.id === st.id) paintNowPlayer();
+  }
+
+  // The full player's song block, the mini player's status line and the lock-screen text.
+  function paintNowPlayer() {
+    const n = current && current.live ? nowCache[current.id] : null;
+    const box = $('fnow');
+    box.hidden = !n;
+    if (n) {
+      box.innerHTML = n.show
+        ? `<strong>${esc(n.show)}</strong><span>On air now</span>`
+        : `<strong>${esc(n.title)}</strong>${n.artist ? `<span>${esc(n.artist)}</span>` : ''}`;
+    }
+    if (current && current.live && 'mediaSession' in navigator) {
+      const art = artwork(current);
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: n ? n.show || n.title : current.name,
+        artist: n ? (n.show ? current.name : n.artist || current.name) : 'Live radio',
+        album: current.name,
+        artwork: art ? [{ src: art, sizes: '512x512', type: 'image/png' }] : [],
+      });
+    }
+    if (current && current.live && !audio.paused) paintState();
+  }
+
+  async function refreshNow(list = stations) {
+    if (document.hidden) return;
+    await Promise.all(list.filter((st) => st.nowPlaying).map(async (st) => {
+      const n = await fetchNow(st);
+      if (n === undefined) return;                    // request failed: keep what we had
+      if (JSON.stringify(n) === JSON.stringify(nowCache[st.id] ?? null)) return;
+      nowCache[st.id] = n;
+      paintNow(st);
+    }));
+  }
+  // Every 20 s while the page is visible, and straight away when you come back to it.
+  setInterval(refreshNow, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshNow(); });
+
+  // ---------- full-screen player ----------
+  const full = $('full');
+  let returnFocus = null;
+  const isFull = () => full.classList.contains('show');
+  function openFull() {
+    if (!current || isFull()) return;
+    returnFocus = document.activeElement;
+    full.classList.add('show');
+    document.body.classList.add('full-open');
+    document.querySelector('main').inert = $('player').inert = true;
+    setTimeout(() => $('collapse').focus({ preventScroll: true }), 60);
+  }
+  function closeFull() {
+    if (!isFull()) return;
+    full.classList.remove('show');
+    document.body.classList.remove('full-open');
+    document.querySelector('main').inert = $('player').inert = false;
+    const back = returnFocus && document.contains(returnFocus) ? returnFocus : $('expand');
+    back.focus({ preventScroll: true });
+  }
+  $('expand').onclick = openFull;
+  $('collapse').onclick = closeFull;
+  // Swipe down to close on touch screens (not while dragging the seek bar).
+  let touchY = null;
+  full.addEventListener('touchstart', (e) => {
+    touchY = e.target.closest('input') || full.scrollTop > 0 ? null : e.touches[0].clientY;
+  }, { passive: true });
+  full.addEventListener('touchend', (e) => {
+    if (touchY !== null && e.changedTouches[0].clientY - touchY > 90) closeFull();
+    touchY = null;
+  }, { passive: true });
+
+  // ---------- seek bar (two copies: mini and full) ----------
+  const seeks = [...document.querySelectorAll('.seekbar')];
+  const setText = (sel, s) => document.querySelectorAll(sel).forEach((el) => { el.textContent = s; });
   function paintSeek(frac) {
-    seek.style.setProperty('--p', `${frac * 100}%`);
+    seeks.forEach((s) => s.style.setProperty('--p', `${frac * 100}%`));
   }
   audio.addEventListener('timeupdate', () => {
-    if (seeking || !audio.duration) return;
+    if (seeking || !isFinite(audio.duration) || !audio.duration) return;  // live streams have no length
     const frac = audio.currentTime / audio.duration;
-    seek.value = Math.round(frac * 1000);
+    const text = `${fmt(audio.currentTime)} of ${fmt(audio.duration)}`;
+    seeks.forEach((s) => { s.value = Math.round(frac * 1000); s.setAttribute('aria-valuetext', text); });
     paintSeek(frac);
-    $('cur').textContent = fmt(audio.currentTime);
-    seek.setAttribute('aria-valuetext', `${fmt(audio.currentTime)} of ${fmt(audio.duration)}`);
+    setText('.t-cur', fmt(audio.currentTime));
   });
   let lastSave = 0;
-  const savePos = () => { if (current && audio.readyState) { lastSave = Date.now(); store.set('audiolib:last', { src: current.src, at: audio.currentTime }); } };
+  function savePos() {
+    if (!current || current.live || !ready || !audio.readyState) return;
+    lastSave = Date.now();
+    const at = audio.currentTime, d = audio.duration, prev = progress[current.src];
+    store.set('audiolib:last', { src: current.src, at });
+    // Replaying a finished track keeps "Played" until you're a few seconds in.
+    if (prev && prev.done && at < 5) return;
+    progress[current.src] = d && at >= d - DONE_WITHIN ? { at: 0, done: true } : { at, done: false };
+    store.set('audiolib:progress', progress);
+    paintRow(current);
+  }
+  function markDone() {
+    if (!current || current.live) return;
+    progress[current.src] = { at: 0, done: true };
+    store.set('audiolib:progress', progress);
+    paintRow(current);
+  }
   audio.addEventListener('timeupdate', () => { if (Date.now() - lastSave > 3000) savePos(); });
   ['pause', 'seeked'].forEach((ev) => audio.addEventListener(ev, savePos));
   addEventListener('pagehide', savePos);
+
+  // ---------- speed ----------
+  function setRate(r) {
+    audio.defaultPlaybackRate = r;
+    audio.playbackRate = rateFor(current);
+    const label = `${r}×`;
+    document.querySelectorAll('.speed').forEach((b) => {
+      b.textContent = label;
+      b.setAttribute('aria-label', `Playback speed ${label}`);
+      b.classList.toggle('changed', r !== 1);
+    });
+    store.set('audiolib:rate', r);
+  }
+  const cycleRate = (dir) => {
+    const i = RATES.indexOf(audio.defaultPlaybackRate);
+    setRate(RATES[((i < 0 ? 0 : i) + dir + RATES.length) % RATES.length]);
+  };
+  $('speed').onclick = $('fspeed').onclick = () => cycleRate(1);
+  setRate(RATES.includes(store.get('audiolib:rate')) ? store.get('audiolib:rate') : 1);
   audio.addEventListener('loadedmetadata', () => {
-    $('dur').textContent = fmt(audio.duration);
-    if (current && !durCache[current.src]) { durCache[current.src] = audio.duration; store.set('audiolib:durations', durCache); }
+    setText('.t-dur', fmt(audio.duration));
+    if (current && !current.live && !durCache[current.src]) { durCache[current.src] = audio.duration; store.set('audiolib:durations', durCache); }
   });
-  seek.addEventListener('input', () => {
-    seeking = true;
-    const frac = seek.value / 1000;
-    paintSeek(frac);
-    $('cur').textContent = fmt(frac * (audio.duration || 0));
-  });
-  seek.addEventListener('change', () => {
-    if (audio.duration) audio.currentTime = (seek.value / 1000) * audio.duration;
-    seeking = false;
-  });
+  for (const s of seeks) {
+    s.addEventListener('input', () => {
+      seeking = true;
+      const frac = s.value / 1000;
+      seeks.forEach((o) => { if (o !== s) o.value = s.value; });
+      paintSeek(frac);
+      setText('.t-cur', fmt(frac * (audio.duration || 0)));
+    });
+    s.addEventListener('change', () => {
+      if (audio.duration) audio.currentTime = (s.value / 1000) * audio.duration;
+      seeking = false;
+    });
+  }
   $('rangeWrap').addEventListener('mousemove', (e) => {
     const r = seek.getBoundingClientRect();
     const frac = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
@@ -657,7 +1293,7 @@
   });
 
   ['play', 'pause', 'playing'].forEach((ev) => audio.addEventListener(ev, paintState));
-  audio.addEventListener('ended', () => step(1));
+  audio.addEventListener('ended', () => { markDone(); step(1); });
 
   // ---------- keyboard ----------
   document.addEventListener('keydown', (e) => {
@@ -665,10 +1301,12 @@
     if (e.key === '/' && !typing) { e.preventDefault(); q.focus(); return; }
     if (e.key === 'Escape' && typing) { q.value = ''; render(); q.blur(); return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'Escape') { closePlayer(); return; }
+    if (e.key === 'Escape') { isFull() ? closeFull() : closePlayer(); return; }
     if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
-    else if (e.key === 'ArrowRight' && e.target !== seek) { e.preventDefault(); skip(10); }
-    else if (e.key === 'ArrowLeft' && e.target !== seek) { e.preventDefault(); skip(-10); }
+    else if (e.key === 'ArrowRight' && !seeks.includes(e.target)) { e.preventDefault(); skip(10); }
+    else if (e.key === 'ArrowLeft' && !seeks.includes(e.target)) { e.preventDefault(); skip(-10); }
+    else if (e.key === '>') { e.preventDefault(); cycleRate(1); }
+    else if (e.key === '<') { e.preventDefault(); cycleRate(-1); }
   });
   q.addEventListener('input', render);
   $('clear').onclick = () => { q.value = ''; render(); q.focus(); };
@@ -682,7 +1320,7 @@
     ms.setActionHandler('nexttrack', () => step(1));
     ms.setActionHandler('seekbackward', () => skip(-10));
     ms.setActionHandler('seekforward', () => skip(10));
-    try { ms.setActionHandler('seekto', (d) => { audio.currentTime = d.seekTime; }); } catch {}
+    try { ms.setActionHandler('seekto', (d) => { if (current && !current.live) audio.currentTime = d.seekTime; }); } catch {}
   }
 
   // ---------- theme ----------
@@ -690,7 +1328,7 @@
   function applyTheme(t) {
     root.dataset.theme = t;
     const dark = t === 'dark';
-    $('themeColor').content = dark ? '#808080' : '#f4f4f3';
+    $('themeColor').content = '#1a1315';
     $('themeIcon').textContent = dark ? '🌙' : '☀️';
     $('themeToggle').setAttribute('aria-checked', String(dark));
     $('themeToggle').title = dark ? 'Switch to light mode' : 'Switch to dark mode';
@@ -703,13 +1341,16 @@
   };
 
   // ---------- start ----------
-  render();
   const last = store.get('audiolib:last');
-  const resume = last && tracks.find((t) => t.src === last.src);
-  if (resume) {
-    load(resume, { autoplay: false, at: last.at || 0 });
-    $('cur').textContent = fmt(last.at || 0);
+  // One-time carry-over: before per-track progress, only the last track's position was saved.
+  if (last && last.at > 1 && !progress[last.src]) {
+    progress[last.src] = { at: last.at, done: false };
+    store.set('audiolib:progress', progress);
   }
+  render();
+  refreshNow();
+  const resume = last && tracks.find((t) => t.src === last.src);
+  if (resume) load(resume, { autoplay: false });
 })();
 </script>
 </body>
