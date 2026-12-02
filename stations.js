@@ -1,4 +1,4 @@
-// Live radio stations shown above the recordings, in dial order (FM, then AM). Edit by hand (build.sh doesn't touch this file).
+// Live radio stations shown above the recordings, in dial order (FM, then AM), except WBZ, which is pinned first. Edit by hand (build.sh doesn't touch this file).
 //   name      shown in the list and player
 //   kind      optional: "news" puts it in the News radio card; otherwise it goes under Music radio
 //   city      shown under the frequency on Music radio tiles
@@ -13,6 +13,14 @@
 //                                                       title reads: "artist-title", "title-artist", or "show"
 //   usOnly    optional: the broadcaster only serves US listeners; shown in the list and in the error
 window.STATIONS = [
+  {
+    name: "WBZ NewsRadio 1030",
+    city: "Boston",
+    kind: "news",
+    sub: "Boston's main all-news radio station",
+    ini: "1030",
+    src: "https://stream.revma.ihrhls.com/zc7729",
+  },
   {
     name: "WMBR 88.1",
     city: "Boston",
@@ -87,14 +95,6 @@ window.STATIONS = [
     ini: "108",
     src: "https://stream.revma.ihrhls.com/zc1097",
     nowPlaying: { type: "iheart", id: 1097 },
-  },
-  {
-    name: "WBZ NewsRadio 1030",
-    city: "Boston",
-    kind: "news",
-    sub: "All news, traffic & weather",
-    ini: "1030",
-    src: "https://stream.revma.ihrhls.com/zc7729",
   },
   // New York City, in dial order.
   {
