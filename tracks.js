@@ -3,4 +3,5 @@ window.TRACKS = [
   { "name": "Mohnish Pabrai", "src": "mp3/Mohnish%20Pabrai.mp3" },
   { "name": "Morgan Stanley’s James Gorman", "src": "mp3/Morgan%20Stanley%E2%80%99s%20James%20Gorman.mp3" },
   { "name": "The science of motivating young people", "src": "mp3/The%20science%20of%20motivating%20young%20people.mp3" },
+  { "name": "Wendy Suzuki", "src": "mp3/Wendy%20Suzuki.mp3" },
 ];
