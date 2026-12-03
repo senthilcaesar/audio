@@ -1044,8 +1044,11 @@
   const play = () => { const p = audio.play(); if (p) p.catch(() => {}); };
   let fellBack = false;             // this load has already switched to the station's fallback stream
 
-  function load(t, { autoplay = true, at = resumeAt(t) } = {}) {
+  function load(t, { autoplay = true, at = resumeAt(t), keepRetries = false } = {}) {
     savePos();                      // keep the place in the track we're leaving
+    stopLive();
+    wantLive = !!t.live && autoplay;
+    if (!keepRetries) { retries = 0; hasPlayed = false; }
     current = t;
     ready = false;
     fellBack = false;
@@ -1080,7 +1083,7 @@
   function toggle() {
     if (!current) { if (visible[0]) load(visible[0]); return; }
     // Resuming a paused station reconnects, so you hear it live rather than from a stale buffer.
-    if (current.live) { audio.paused ? load(current) : audio.pause(); return; }
+    if (current.live) { if (audio.paused) load(current); else { stopLive(); audio.pause(); } return; }
     audio.paused ? play() : audio.pause();
   }
 
@@ -1095,9 +1098,45 @@
       if (wasReady) play();                    // otherwise the pending loadedmetadata handler starts it
       return;
     }
+    if (reconnect('error')) return;
     setState(current.usOnly ? 'Only available in the US' : 'Couldn’t connect');
   });
-  audio.addEventListener('waiting', () => { if (current && current.live) setState('Connecting…'); });
+  audio.addEventListener('waiting', () => { if (current && current.live) { setState('Connecting…'); watchStall(); } });
+
+  // Live streams drop: the server closes the connection, the network blips, or the
+  // stream token behind the redirect expires. The browser then fires 'ended', 'error'
+  // or just sits in 'waiting' and never recovers on its own. Reconnect by loading the
+  // station again (through its original URL, so the redirect hands out a fresh token),
+  // backing off 1 s, 2 s, 4 s … up to 30 s, and give up after 8 tries in a row.
+  let retries = 0, retryTimer = 0, stallTimer = 0, wantLive = false, hasPlayed = false;
+  function reconnect(why) {
+    if (!current || !current.live || !wantLive || !hasPlayed) return false;  // never connected: fail fast
+    clearTimeout(stallTimer);
+    if (retryTimer) return true;                 // a retry is already scheduled
+    if (retries >= 8) return false;
+    const delay = Math.min(30000, 1000 * 2 ** retries++);
+    console.info(`[live] ${why}: reconnecting in ${delay / 1000}s (try ${retries})`);
+    setState('Reconnecting…');
+    const t = current;
+    retryTimer = setTimeout(() => {
+      retryTimer = 0;
+      if (current === t && wantLive) load(t, { keepRetries: true });
+    }, delay);
+    return true;
+  }
+  // No progress for 15 s after 'waiting' or 'stalled' means the stream has died quietly.
+  // ('stalled' also fires while audio still plays from the buffer, hence the time check.)
+  function watchStall() {
+    clearTimeout(stallTimer);
+    const from = audio.currentTime;
+    stallTimer = setTimeout(() => {
+      if (current && current.live && wantLive && audio.currentTime - from < 1) reconnect('stalled');
+    }, 15000);
+  }
+  audio.addEventListener('stalled', () => { if (current && current.live && wantLive) watchStall(); });
+  audio.addEventListener('playing', () => { clearTimeout(stallTimer); if (current && current.live) { retries = 0; hasPlayed = true; } });
+  // The listener paused or closed the player: stop trying to reconnect.
+  function stopLive() { wantLive = false; clearTimeout(stallTimer); clearTimeout(retryTimer); retryTimer = 0; }
 
   function step(dir) {
     if (!current || current.live) return;
@@ -1113,6 +1152,7 @@
     closeFull();
     savePos();                      // remember this track's place before closing
     current = null;                 // clear so the pause handler doesn't save again
+    stopLive();
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
@@ -1353,7 +1393,7 @@
   });
 
   ['play', 'pause', 'playing'].forEach((ev) => audio.addEventListener(ev, paintState));
-  audio.addEventListener('ended', () => { markDone(); step(1); });
+  audio.addEventListener('ended', () => { if (current && current.live) { reconnect('ended'); return; } markDone(); step(1); });
 
   // ---------- keyboard ----------
   document.addEventListener('keydown', (e) => {
@@ -1375,7 +1415,7 @@
   if ('mediaSession' in navigator) {
     const ms = navigator.mediaSession;
     ms.setActionHandler('play', () => audio.play());
-    ms.setActionHandler('pause', () => audio.pause());
+    ms.setActionHandler('pause', () => { stopLive(); audio.pause(); });
     ms.setActionHandler('previoustrack', () => step(-1));
     ms.setActionHandler('nexttrack', () => step(1));
     ms.setActionHandler('seekbackward', () => skip(-10));
