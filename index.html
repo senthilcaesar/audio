@@ -830,6 +830,8 @@
   let ready = false;       // true once the current track has loaded and jumped to its saved position
   let visible = tracks;    // filtered list
   let seeking = false;
+  // Live-radio reconnect state (see reconnect() below). Declared here because paintState() reads it from the first render.
+  let retries = 0, retryTimer = 0, wantLive = false, hasPlayed = false, livePlaying = false, lastProgress = 0, lastTime = 0;
 
   const fmt = (s) => {
     if (!isFinite(s) || s < 0) return '0:00';
@@ -1006,7 +1008,7 @@
       $(p + 'toggleIcon').classList.toggle('is-play', !playing);
       $(p + 'toggle').setAttribute('aria-label', playing ? 'Pause' : 'Play');
     }
-    if (!playing) setState('Paused');
+    if (!playing) setState(retryTimer ? 'Reconnecting…' : 'Paused');
     else if (current && current.live) {
       const n = nowCache[current.id];
       setState(n ? `Live · ${nowText(n)}` : 'Live', 'Live');
@@ -1041,7 +1043,12 @@
   const setState = (mini, big = mini) => { $('state').textContent = mini; $('fstate').textContent = big; };
   // Live radio always plays at 1×; the speed setting applies to recordings only.
   const rateFor = (t) => (t && t.live ? 1 : audio.defaultPlaybackRate);
-  const play = () => { const p = audio.play(); if (p) p.catch(() => {}); };
+  const play = () => {
+    const p = audio.play();
+    // iPad Safari can refuse to restart audio the page didn't start from a tap (say, a reconnect
+    // while the screen was locked). Say so, rather than leaving the player stuck on "Reconnecting…".
+    if (p) p.catch((e) => { if (e.name === 'NotAllowedError' && current && current.live) setState('Tap play to resume'); });
+  };
   let fellBack = false;             // this load has already switched to the station's fallback stream
 
   function load(t, { autoplay = true, at = resumeAt(t), keepRetries = false } = {}) {
@@ -1049,11 +1056,16 @@
     stopLive();
     wantLive = !!t.live && autoplay;
     if (!keepRetries) { retries = 0; hasPlayed = false; }
+    livePlaying = false;            // the 'pause' this src change fires is ours, not a dropped stream
+    lastProgress = Date.now(); lastTime = 0;
     current = t;
     ready = false;
     fellBack = false;
     document.body.classList.toggle('is-live', !!t.live);
-    audio.src = t.live && t.useFallback ? t.fallback : t.src;
+    const src = t.live && t.useFallback ? t.fallback : t.src;
+    // A reconnect gets a unique URL so Safari opens a fresh connection (and a fresh redirect
+    // token) instead of reusing the one that just died.
+    audio.src = t.live && keepRetries ? `${src}${src.includes('?') ? '&' : '?'}_r=${Date.now()}` : src;
     audio.playbackRate = rateFor(t);  // a new src resets the rate in some browsers
     $('title').textContent = $('ftitle').textContent = t.name;
     paintCovers(t);
@@ -1093,6 +1105,7 @@
     if (current.fallback && !fellBack && !current.useFallback) {
       fellBack = current.useFallback = true;   // remember for the rest of the visit
       const wasReady = ready;
+      livePlaying = false;
       audio.src = current.fallback;
       audio.playbackRate = 1;
       if (wasReady) play();                    // otherwise the pending loadedmetadata handler starts it
@@ -1101,42 +1114,53 @@
     if (reconnect('error')) return;
     setState(current.usOnly ? 'Only available in the US' : 'Couldn’t connect');
   });
-  audio.addEventListener('waiting', () => { if (current && current.live) { setState('Connecting…'); watchStall(); } });
+  audio.addEventListener('waiting', () => { if (current && current.live) setState('Connecting…'); });
 
   // Live streams drop: the server closes the connection, the network blips, or the
-  // stream token behind the redirect expires. The browser then fires 'ended', 'error'
-  // or just sits in 'waiting' and never recovers on its own. Reconnect by loading the
-  // station again (through its original URL, so the redirect hands out a fresh token),
-  // backing off 1 s, 2 s, 4 s … up to 30 s, and give up after 8 tries in a row.
-  let retries = 0, retryTimer = 0, stallTimer = 0, wantLive = false, hasPlayed = false;
-  function reconnect(why) {
-    if (!current || !current.live || !wantLive || !hasPlayed) return false;  // never connected: fail fast
-    clearTimeout(stallTimer);
+  // stream token behind the redirect expires. Depending on the browser that shows up as
+  // 'ended', 'error', a 'pause' nobody asked for (iPad Safari), or nothing at all: the
+  // clock just stops. Reconnect by loading the station again through its original URL,
+  // backing off 1 s, 2 s, 4 s … then every 30 s for as long as you still want it playing.
+  // A station that never connected in the first place still fails fast.
+  function reconnect(why, { now = false } = {}) {
+    if (!current || !current.live || !wantLive || !hasPlayed) return false;
+    if (now) { clearTimeout(retryTimer); retryTimer = 0; retries = 0; }
     if (retryTimer) return true;                 // a retry is already scheduled
-    if (retries >= 8) return false;
-    const delay = Math.min(30000, 1000 * 2 ** retries++);
+    const delay = now ? 0 : Math.min(30000, 1000 * 2 ** Math.min(retries++, 5));
     console.info(`[live] ${why}: reconnecting in ${delay / 1000}s (try ${retries})`);
-    setState('Reconnecting…');
     const t = current;
     retryTimer = setTimeout(() => {
       retryTimer = 0;
       if (current === t && wantLive) load(t, { keepRetries: true });
     }, delay);
+    setState('Reconnecting…');
     return true;
   }
-  // No progress for 15 s after 'waiting' or 'stalled' means the stream has died quietly.
-  // ('stalled' also fires while audio still plays from the buffer, hence the time check.)
-  function watchStall() {
-    clearTimeout(stallTimer);
-    const from = audio.currentTime;
-    stallTimer = setTimeout(() => {
-      if (current && current.live && wantLive && audio.currentTime - from < 1) reconnect('stalled');
-    }, 15000);
-  }
-  audio.addEventListener('stalled', () => { if (current && current.live && wantLive) watchStall(); });
-  audio.addEventListener('playing', () => { clearTimeout(stallTimer); if (current && current.live) { retries = 0; hasPlayed = true; } });
+  audio.addEventListener('playing', () => { if (current && current.live) { retries = 0; hasPlayed = livePlaying = true; } });
+  audio.addEventListener('timeupdate', () => {
+    if (audio.currentTime !== lastTime) { lastTime = audio.currentTime; lastProgress = Date.now(); }
+  });
+  // Safari pauses a stream whose connection died. Tell that apart from the system pausing it
+  // (headphones unplugged, a phone call): then the buffer still holds audio, and it stays paused.
+  audio.addEventListener('pause', () => {
+    if (!current || !current.live || !wantLive || !livePlaying) return;
+    livePlaying = false;
+    if (audio.ended || audio.readyState < 3) reconnect('stream stopped');
+    else stopLive();
+  });
+  // Watchdog: a live station that should be playing but whose clock hasn't moved for 20 s is
+  // dead, whatever events the browser did or didn't fire. (This also catches a reconnect that
+  // hangs on "Connecting…".)
+  const stale = (ms) => current && current.live && wantLive && hasPlayed && Date.now() - lastProgress > ms;
+  setInterval(() => { if (!retryTimer && stale(20000)) reconnect('no progress'); }, 5000);
+  // iPad Safari freezes the page while it's in the background or the screen is locked, so a
+  // stream that died then had nobody to revive it. Check as soon as you're back, or back online.
+  const recheck = (why) => setTimeout(() => { if (stale(3000)) reconnect(why, { now: true }); }, 1500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck('page visible again'); });
+  addEventListener('pageshow', () => recheck('page shown'));
+  addEventListener('online', () => recheck('back online'));
   // The listener paused or closed the player: stop trying to reconnect.
-  function stopLive() { wantLive = false; clearTimeout(stallTimer); clearTimeout(retryTimer); retryTimer = 0; }
+  function stopLive() { wantLive = false; livePlaying = false; clearTimeout(retryTimer); retryTimer = 0; }
 
   function step(dir) {
     if (!current || current.live) return;
@@ -1414,7 +1438,8 @@
   // ---------- media keys ----------
   if ('mediaSession' in navigator) {
     const ms = navigator.mediaSession;
-    ms.setActionHandler('play', () => audio.play());
+    // Resuming a station from the lock screen reconnects, like the play button does.
+    ms.setActionHandler('play', () => { if (current && current.live) { if (audio.paused) load(current); } else audio.play(); });
     ms.setActionHandler('pause', () => { stopLive(); audio.pause(); });
     ms.setActionHandler('previoustrack', () => step(-1));
     ms.setActionHandler('nexttrack', () => step(1));
